@@ -170,6 +170,7 @@ const BUFFER_WINDOW_SEC = 0.16;
 const AIM_SMOOTHING_RATE = 32;
 const MAGNETISM_PADDING_PX = 8;
 const SLINGSHOT_DEADZONE_PX = 16;
+const SLINGSHOT_MAX_PULL_PX = 88;
 const XP_MAGNET_IDLE_RADIUS = 145;
 const XP_MAGNET_DASH_RADIUS = 265;
 const XP_PICKUP_RADIUS = 24;
@@ -242,6 +243,8 @@ export class VectorSlashGame {
   private slingshotCurrent: Vec2 | null = null;
   private slingshotPullDist = 0;
   private slingshotDir: Vec2 | null = null;
+  private slingshotTension = 0;
+  private launchSnapTimer = 0;
 
   // Input buffering
   private queuedHoldAim = false;
@@ -963,6 +966,8 @@ export class VectorSlashGame {
 
     this.orbitalAngle = 0;
     this.chronoFreezeTimer = 0;
+    this.slingshotTension = 0;
+    this.launchSnapTimer = 0;
     this.enemies = [];
     this.trail = [];
     this.thermalNodes = [];
@@ -1651,11 +1656,17 @@ export class VectorSlashGame {
     this.effectiveAimDir = null;
     this.bufferedQuickDir = null;
 
+    const releaseTension = this.slingshotTension;
+    this.slingshotTension = 0;
+    this.launchSnapTimer = 0.14;
+
     this.dashDir = { ...dir };
     this.facingDir = { ...dir };
     this.dashDistRemaining = this.build.dashMaxDist;
     this.dashKills = 0;
-    this.addShake(dir, 5);
+    this.addShake(dir, 5 + releaseTension * 4);
+    this.spawnShockwave(this.playerPos, 36 + releaseTension * 24, '#00F0FF');
+    this.spawnBurst(this.playerPos, 'GLOW_CYAN', 6 + Math.round(releaseTension * 6));
 
     if (this.build.phantomSideAngles.length > 0) {
       const baseAngle = Math.atan2(dir.y, dir.x);
@@ -2524,6 +2535,25 @@ if (this.build.orbitalBladeCount > 0) {
       }
     }
 
+    if (this.launchSnapTimer > 0) {
+      this.launchSnapTimer = Math.max(0, this.launchSnapTimer - realDt);
+    }
+
+    const rawPullRatio =
+      this.state === 'AIMING'
+        ? Math.max(
+            0,
+            Math.min(
+              1,
+              (this.slingshotPullDist - SLINGSHOT_DEADZONE_PX) /
+                (SLINGSHOT_MAX_PULL_PX - SLINGSHOT_DEADZONE_PX)
+            )
+          )
+        : 0;
+    const tensionBlend = 1 - Math.exp(-26 * realDt);
+    this.slingshotTension += (rawPullRatio - this.slingshotTension) * tensionBlend;
+    if (this.slingshotTension < 0.005) this.slingshotTension = 0;
+
     if (this.state === 'AIMING') {
       if (!this.targetAimDir) {
         this.smoothedAimDir = null;
@@ -3138,14 +3168,106 @@ if (this.build.orbitalBladeCount > 0) {
 
       const angle = Math.atan2(this.facingDir.y, this.facingDir.x);
       const isDashing = this.state === 'DASHING';
+      const tension = this.state === 'AIMING' ? this.slingshotTension : 0;
+
+      // 计算视觉后拉位置（带竞技场墙壁安全钳制，防止贴墙穿模）
+      const minVis = ARENA_MARGIN + 18;
+      const maxVis = LOGICAL_SIZE - ARENA_MARGIN - 18;
+      const pullbackDist =
+        tension > 0 ? 17 * (1 - Math.exp(-2.8 * tension)) : 0;
+      const renderX = Math.max(
+        minVis,
+        Math.min(maxVis, this.playerPos.x - this.facingDir.x * pullbackDist)
+      );
+      const renderY = Math.max(
+        minVis,
+        Math.min(maxVis, this.playerPos.y - this.facingDir.y * pullbackDist)
+      );
+
+      // 拉弓蓄力时绘制双弦能量弹弓锚点与张力线
+      if (tension > 0.02) {
+        const perpX = -this.facingDir.y;
+        const perpY = this.facingDir.x;
+        const anchorSpread = 17;
+        const leftAnchorX = Math.max(
+          minVis,
+          Math.min(maxVis, this.playerPos.x + perpX * anchorSpread)
+        );
+        const leftAnchorY = Math.max(
+          minVis,
+          Math.min(maxVis, this.playerPos.y + perpY * anchorSpread)
+        );
+        const rightAnchorX = Math.max(
+          minVis,
+          Math.min(maxVis, this.playerPos.x - perpX * anchorSpread)
+        );
+        const rightAnchorY = Math.max(
+          minVis,
+          Math.min(maxVis, this.playerPos.y - perpY * anchorSpread)
+        );
+
+        const tailX = renderX - this.facingDir.x * 10;
+        const tailY = renderY - this.facingDir.y * 10;
+        const fullCharge = tension >= 0.94;
+        const bandColor = fullCharge ? '#FFB800' : '#00F0FF';
+
+        ctx.save();
+        ctx.strokeStyle = bandColor;
+        ctx.shadowColor = bandColor;
+        ctx.shadowBlur = fullCharge ? 12 : 6;
+        ctx.lineWidth = 1.6 + tension * 1.4;
+        ctx.globalAlpha = 0.45 + tension * 0.5;
+
+        // 两条弹性能量弦
+        ctx.beginPath();
+        ctx.moveTo(leftAnchorX, leftAnchorY);
+        ctx.lineTo(tailX, tailY);
+        ctx.lineTo(rightAnchorX, rightAnchorY);
+        ctx.stroke();
+
+        // 两侧固定锚点节点
+        ctx.fillStyle = bandColor;
+        ctx.beginPath();
+        ctx.arc(leftAnchorX, leftAnchorY, 2.8, 0, Math.PI * 2);
+        ctx.arc(rightAnchorX, rightAnchorY, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 尾部张力蓄力环
+        ctx.beginPath();
+        ctx.arc(
+          renderX,
+          renderY,
+          PLAYER_HURT_RADIUS + 4 + tension * 5,
+          angle + Math.PI * 0.62,
+          angle + Math.PI * 1.38
+        );
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 双向挤压拉伸形变：蓄力向后压紧 -> 释放瞬间过冲拉长 -> 常规冲刺
+      let scaleX = 1;
+      let scaleY = 1;
+      if (tension > 0) {
+        scaleX = 1 - 0.24 * tension;
+        scaleY = 1 + 0.24 * tension;
+      } else if (this.launchSnapTimer > 0) {
+        const snapRatio = this.launchSnapTimer / 0.14;
+        scaleX = 1.45 + 0.34 * snapRatio;
+        scaleY = 0.68 - 0.16 * snapRatio;
+      } else if (isDashing) {
+        scaleX = 1.45;
+        scaleY = 0.68;
+      }
+
       this.sprites.drawCentered(
         ctx,
         this.state === 'RECOVERING' ? 'PLAYER_AMBER' : 'PLAYER_CYAN',
-        this.playerPos.x,
-        this.playerPos.y,
+        renderX,
+        renderY,
         angle,
-        isDashing ? 1.45 : 1,
-        isDashing ? 0.68 : 1,
+        scaleX,
+        scaleY,
         this.hitInvulnTimer > 0 && Math.floor(this.hitInvulnTimer * 20) % 2 === 0
           ? 0.45
           : 1
@@ -3268,7 +3390,15 @@ if (this.build.orbitalBladeCount > 0) {
     const cx = this.slingshotCurrent.x;
     const cy = this.slingshotCurrent.y;
     const armed = this.slingshotPullDist >= SLINGSHOT_DEADZONE_PX;
-    const bandColor = armed ? '#FFB800' : '#00F0FF';
+    const pullPct = Math.max(
+      0,
+      Math.min(
+        1,
+        (this.slingshotPullDist - SLINGSHOT_DEADZONE_PX) /
+          (SLINGSHOT_MAX_PULL_PX - SLINGSHOT_DEADZONE_PX)
+      )
+    );
+    const bandColor = pullPct >= 0.94 ? '#FFB800' : armed ? '#38BDF8' : '#00F0FF';
 
     sCtx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
     sCtx.lineWidth = 1.5;
@@ -3283,6 +3413,20 @@ if (this.build.orbitalBladeCount > 0) {
     sCtx.beginPath();
     sCtx.arc(ax, ay, 28, 0, Math.PI * 2);
     sCtx.stroke();
+
+    if (pullPct > 0) {
+      sCtx.strokeStyle = '#FFB800';
+      sCtx.lineWidth = 3.5;
+      sCtx.beginPath();
+      sCtx.arc(
+        ax,
+        ay,
+        34,
+        -Math.PI / 2,
+        -Math.PI / 2 + Math.PI * 2 * pullPct
+      );
+      sCtx.stroke();
+    }
 
     sCtx.strokeStyle = bandColor;
     sCtx.lineWidth = 3;
