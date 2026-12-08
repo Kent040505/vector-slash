@@ -1142,22 +1142,6 @@ private syncPauseOverlay(): void {
     }
   }
 
-  private triggerSingularityPull(center: Vec2, radius: number): void {
-    this.spawnShockwave(center, radius, '#A855F7');
-    for (const enemy of this.enemies) {
-      if (!enemy.alive) continue;
-      const dx = center.x - enemy.pos.x;
-      const dy = center.y - enemy.pos.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 95 && dist <= radius) {
-        const pullDist = Math.min(dist - 95, 105);
-        enemy.pos.x += (dx / dist) * pullDist;
-        enemy.pos.y += (dy / dist) * pullDist;
-        enemy.spawnGrace = Math.max(enemy.spawnGrace, 0.28);
-      }
-    }
-  }
-
  private triggerArcLightning(origin: Vec2, maxTargets: number): void {
     let currentOrigin = { ...origin };
     const hitIds = new Set<number>();
