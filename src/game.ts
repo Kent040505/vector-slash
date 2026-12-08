@@ -1,5 +1,6 @@
 // src/game.ts
 import { SynthAudioEngine } from './core/audio';
+import { formatCompactScore, formatExactScore } from './core/format';
 import {
   I18N,
   type Lang,
@@ -737,7 +738,7 @@ export class VectorSlashGame {
         return `<tr class="${rowClass}">
           <td>#${rankNum}</td>
           <td>${this.escapeHtml(row.player_name)}</td>
-          <td>${row.score.toLocaleString()}</td>
+          <td title="${formatExactScore(row.score)}">${formatCompactScore(row.score)}</td>
           <td>${row.wave}</td>
           <td>x${row.max_combo}</td>
         </tr>`;
@@ -880,7 +881,8 @@ export class VectorSlashGame {
   private syncPauseOverlay(): void {
     const t = I18N[this.lang];
     this.pauseWaveEl.textContent = String(this.director.wave);
-    this.pauseScoreEl.textContent = this.score.toLocaleString();
+    this.pauseScoreEl.textContent = formatCompactScore(this.score);
+    this.pauseScoreEl.title = formatExactScore(this.score);
     this.pauseComboEl.textContent = `x${this.combo}`;
     this.pauseMuteBtnEl.textContent = this.audio.isMuted()
       ? t.pauseMuteOff
@@ -954,10 +956,14 @@ export class VectorSlashGame {
       'inset 0 0 42px rgba(255, 42, 84, 0)';
     this.initAttractVectors();
 
-    this.titleBestStandardEl.textContent =
-      this.records.highScore.toLocaleString();
-    this.titleBestDailyEl.textContent =
-      this.records.dailyBestScore.toLocaleString();
+    this.titleBestStandardEl.textContent = formatCompactScore(
+      this.records.highScore
+    );
+    this.titleBestStandardEl.title = formatExactScore(this.records.highScore);
+    this.titleBestDailyEl.textContent = formatCompactScore(
+      this.records.dailyBestScore
+    );
+    this.titleBestDailyEl.title = formatExactScore(this.records.dailyBestScore);
 
     this.titleOverlayEl.classList.toggle('hidden', autoStart);
     this.pauseOverlayEl.classList.add('hidden');
@@ -1331,7 +1337,8 @@ export class VectorSlashGame {
     });
     this.records = saved.records;
 
-    this.finalScoreEl.textContent = this.score.toLocaleString();
+    this.finalScoreEl.textContent = formatCompactScore(this.score, 100_000_000);
+    this.finalScoreEl.title = formatExactScore(this.score);
     this.finalWaveEl.textContent = String(this.director.wave);
     this.finalComboEl.textContent = `x${this.maxCombo}`;
     this.finalKillsEl.textContent = String(this.totalRunKills);
@@ -1756,7 +1763,7 @@ export class VectorSlashGame {
     this.score += hitScore;
     this.spawnFloatingText(
       boss.pos,
-      `-${damage} HP  +${hitScore.toLocaleString()}`,
+      `-${damage} HP  +${formatCompactScore(hitScore, 10_000)}`,
       '#FFB800',
       24
     );
@@ -1834,8 +1841,8 @@ export class VectorSlashGame {
     }
 
     const label = isMulti
-      ? `+${earned.toLocaleString()} x${this.dashKills}!`
-      : `+${earned.toLocaleString()}`;
+      ? `+${formatCompactScore(earned, 10_000)} x${this.dashKills}!`
+      : `+${formatCompactScore(earned, 10_000)}`;
     const fontSize =
       enemy.type === 'BOSS'
         ? 36
@@ -2482,9 +2489,10 @@ export class VectorSlashGame {
       this.gameoverAnimTimer = Math.max(0, this.gameoverAnimTimer - realDt);
       const progress = 1 - this.gameoverAnimTimer / 0.65;
       const eased = 1 - Math.pow(1 - progress, 3);
-      this.finalScoreEl.textContent = Math.round(
-        this.score * eased
-      ).toLocaleString();
+      this.finalScoreEl.textContent = formatCompactScore(
+        Math.round(this.score * eased),
+        100_000_000
+      );
     }
 
     const vignetteAlpha =
@@ -2585,8 +2593,10 @@ export class VectorSlashGame {
       ? Math.max(this.records.dailyBestScore, this.score)
       : Math.max(this.records.highScore, this.score);
 
-    this.scoreEl.textContent = `${t.score} ${this.score.toLocaleString()}`;
-    this.bestEl.textContent = `${t.best} ${displayedBest.toLocaleString()}`;
+    this.scoreEl.textContent = `${t.score} ${formatCompactScore(this.score)}`;
+    this.scoreEl.title = formatExactScore(this.score);
+    this.bestEl.textContent = `${t.best} ${formatCompactScore(displayedBest)}`;
+    this.bestEl.title = formatExactScore(displayedBest);
     this.waveEl.textContent =
       this.director.wave > 15
         ? `${t.overdrive} ${this.director.wave}`
