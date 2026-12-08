@@ -22,6 +22,7 @@ import {
   getTodayUtcDateString,
   hashStringToSeed,
 } from './core/rng';
+import { shareOrCopyRunCard } from './core/shareCard';
 import {
   type PlayerRecords,
   loadRecords,
@@ -360,8 +361,11 @@ export class VectorSlashGame {
   )!;
   private readonly gameoverRankBtnEl =
     document.getElementById('gameover-rank-btn')!;
+  private readonly gameoverShareBtnEl =
+    document.getElementById('gameover-share-btn')!;
   private readonly gameoverGradeEl =
     document.getElementById('gameover-grade')!;
+  private shareResetTimer: number | null = null;
   private readonly streakBannerEl =
     document.getElementById('streak-banner')!;
   private readonly dangerVignetteEl =
@@ -463,6 +467,11 @@ export class VectorSlashGame {
     });
     this.gameoverRankBtnEl.addEventListener('click', () => {
       this.openLeaderboard(this.isDailyMode ? 'DAILY' : 'STANDARD');
+    });
+    this.gameoverShareBtnEl.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playUiClick();
+      void this.handleShareRun();
     });
 
     window.addEventListener('blur', () => this.pauseGame());
@@ -654,6 +663,8 @@ export class VectorSlashGame {
     document.getElementById('live-badge-lbl')!.textContent = t.liveBadge;
     this.gameoverSubmitBtnEl.textContent = t.submitScoreBtn;
     this.gameoverRankBtnEl.textContent = t.rankTitle;
+    this.gameoverShareBtnEl.textContent = t.shareRunBtn;
+    this.gameoverShareBtnEl.classList.remove('share-success');
     this.closeLeaderboardBtnEl.textContent = t.closeBtn;
 
     document.getElementById('slingshot-hint')!.textContent = t.slingshotHint;
@@ -1019,6 +1030,51 @@ export class VectorSlashGame {
       return { grade: 'C', color: '#E2E8F0' };
     }
     return { grade: 'D', color: '#94A3B8' };
+  }
+
+  private async handleShareRun(): Promise<void> {
+    const t = I18N[this.lang];
+    const evalResult = this.computeRunGrade();
+    const buildLabels: string[] = [];
+
+    for (const [id, count] of this.ownedUpgrades.entries()) {
+      const def = UPGRADE_POOL.find((u) => u.id === id);
+      if (!def) continue;
+      const label = this.lang === 'zh' ? def.nameZh : def.name;
+      buildLabels.push(count > 1 ? `${label} x${count}` : label);
+    }
+
+    const outcome = await shareOrCopyRunCard({
+      score: this.score,
+      wave: this.director.wave,
+      maxCombo: this.maxCombo,
+      kills: this.totalRunKills,
+      grade: evalResult.grade,
+      gradeColor: evalResult.color,
+      isDailyMode: this.isDailyMode,
+      todayUtc: this.todayUtc,
+      callsign: this.callsign,
+      lang: this.lang,
+      buildLabels,
+    });
+
+    if (this.shareResetTimer !== null) {
+      window.clearTimeout(this.shareResetTimer);
+    }
+
+    this.gameoverShareBtnEl.textContent =
+      outcome === 'SHARED'
+        ? t.shareShared
+        : outcome === 'COPIED_IMAGE'
+          ? t.shareCopiedImg
+          : t.shareSavedImg;
+    this.gameoverShareBtnEl.classList.add('share-success');
+
+    this.shareResetTimer = window.setTimeout(() => {
+      this.gameoverShareBtnEl.textContent = I18N[this.lang].shareRunBtn;
+      this.gameoverShareBtnEl.classList.remove('share-success');
+      this.shareResetTimer = null;
+    }, 2200);
   }
 
   private syncSeedButton(): void {

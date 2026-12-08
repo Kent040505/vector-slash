@@ -70,6 +70,10 @@ export interface TranslationPack {
   finalCombo: string;
   finalKills: string;
   seedProtocol: string;
+  shareRunBtn: string;
+  shareCopiedImg: string;
+  shareSavedImg: string;
+  shareShared: string;
   restartBtn: string;
   rankBtn: string;
   rankKicker: string;
@@ -166,6 +170,10 @@ export const I18N: Record<Lang, TranslationPack> = {
     finalCombo: 'MAX COMBO',
     finalKills: 'HOSTILES CUT',
     seedProtocol: 'PROTOCOL:',
+    shareRunBtn: 'SHARE RUN',
+    shareCopiedImg: 'COPIED IMAGE ✓',
+    shareSavedImg: 'SAVED PNG ✓',
+    shareShared: 'SHARED ✓',
     restartBtn: 'REDEPLOY',
     rankBtn: 'RANK',
     rankKicker: 'GLOBAL TELEMETRY · REAL-TIME SYNC',
@@ -281,6 +289,10 @@ export const I18N: Record<Lang, TranslationPack> = {
     finalCombo: '最高连击',
     finalKills: '累计击杀',
     seedProtocol: '当前模式：',
+    shareRunBtn: '秀出你的战绩',
+    shareCopiedImg: '已复制战绩图 ✓',
+    shareSavedImg: '已保存战绩图 ✓',
+    shareShared: '已分享战绩 ✓',
     restartBtn: '重新出击',
     rankBtn: '排行',
     rankKicker: '实时云端战绩 · 自动同步',

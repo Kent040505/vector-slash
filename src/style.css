@@ -909,6 +909,16 @@ body {
   gap: 8px;
 }
 
+.gameover-actions #restart-btn {
+  grid-column: 1 / -1;
+}
+
+.secondary-btn.share-success {
+  border-color: var(--emerald);
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.14);
+}
+
 .hud-footer {
   display: flex;
   justify-content: space-between;
