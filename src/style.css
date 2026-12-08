@@ -39,8 +39,8 @@ body {
 }
 
 #app {
-  /* Constrain width by BOTH viewport width and remaining viewport height so footer never clips */
-  width: min(96vw, 760px, calc(100dvh - 118px));
+  /* Fits HUD + Focus + Square Arena + 132px Slingshot Pad + Footer inside 100dvh */
+  width: min(96vw, 720px, calc(100dvh - 238px));
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -51,7 +51,7 @@ body {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 10px;
+  gap: 5px 10px;
   background: var(--bg-panel);
   border: 1px solid var(--border-dim);
   padding: 6px 10px;
@@ -142,13 +142,57 @@ body {
   width: 100%;
   height: 100%;
   touch-action: none;
-  cursor: crosshair;
+}
+
+/* Dedicated Bottom Slingshot Control Pad */
+.slingshot-pad {
+  position: relative;
+  width: 100%;
+  height: 132px;
+  background: #0b1019;
+  border: 1px solid #263449;
+  border-radius: 8px;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  flex-shrink: 0;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.slingshot-pad.active {
+  border-color: var(--amber);
+  box-shadow: inset 0 0 22px rgba(255, 184, 0, 0.14);
+  cursor: grabbing;
+}
+
+#slingshot-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.slingshot-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(148, 163, 184, 0.65);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.slingshot-pad.active .slingshot-hint {
+  opacity: 0;
 }
 
 .alert-banner {
   position: absolute;
   left: 50%;
-  top: 40px;
+  top: 38px;
   transform: translateX(-50%);
   padding: 4px 12px;
   border-radius: 4px;
@@ -193,15 +237,15 @@ body {
 
 .modal-panel {
   width: min(100%, 490px);
-  max-height: 100%;
+  max-height: calc(100dvh - 28px);
   overflow-y: auto;
   touch-action: pan-y;
   background: #0d131f;
   border: 1px solid #263449;
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 18px;
   text-align: center;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
 }
 
 .wide-panel {
@@ -220,7 +264,7 @@ body {
 }
 
 .modal-title {
-  font-size: 24px;
+  font-size: 23px;
   letter-spacing: 0.08em;
   margin-top: 4px;
 }
@@ -393,6 +437,7 @@ body {
 .draft-card {
   background: #090d16;
   border: 1px solid #263449;
+  border-left: 3px solid var(--cyan);
   border-radius: 6px;
   padding: 12px;
   text-align: left;
@@ -403,12 +448,13 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 10px;
-  transition: transform 0.12s, border-color 0.15s;
+  gap: 8px;
+  transition: transform 0.12s, border-color 0.15s, background 0.15s;
 }
 
 .draft-card:hover {
   transform: translateY(-2px);
+  background: #0e1524;
 }
 
 .draft-card.rarity-COMMON:hover {
@@ -417,6 +463,7 @@ body {
 
 .draft-card.rarity-RARE {
   border-color: rgba(168, 85, 247, 0.45);
+  border-left-color: var(--purple);
 }
 
 .draft-card.rarity-RARE:hover {
@@ -425,6 +472,7 @@ body {
 
 .draft-card.rarity-OVERCLOCK {
   border-color: rgba(255, 184, 0, 0.5);
+  border-left-color: var(--amber);
 }
 
 .draft-card.rarity-OVERCLOCK:hover {
@@ -434,6 +482,7 @@ body {
 .card-top-row {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   font-size: 10px;
   font-weight: 800;
 }
@@ -457,12 +506,14 @@ body {
 .card-name {
   font-size: 13px;
   font-weight: 800;
+  margin-top: 4px;
 }
 
 .card-desc {
   font-size: 11px;
   line-height: 1.35;
   color: #cbd5e1;
+  margin-top: 4px;
 }
 
 .card-stack {
@@ -500,10 +551,16 @@ body {
   display: none !important;
 }
 
+@media (pointer: coarse) {
+  .card-hotkey {
+    display: none;
+  }
+}
+
 /* Mobile Portrait Adjustments */
 @media (max-width: 600px) {
   #app {
-    width: min(96vw, calc(100dvh - 155px));
+    width: min(96vw, calc(100dvh - 255px));
   }
 
   .hud-bar {
@@ -511,13 +568,12 @@ body {
     padding: 5px 8px;
   }
 
-  .modal-overlay {
-    align-items: flex-start;
-    padding: 8px;
+  .slingshot-pad {
+    height: 136px;
   }
 
   .modal-panel {
-    padding: 12px;
+    padding: 14px;
   }
 
   .modal-title {
@@ -536,8 +592,18 @@ body {
   }
 
   .draft-card {
-    padding: 10px;
-    gap: 6px;
+    padding: 10px 12px;
+    gap: 5px;
+  }
+
+  .card-name {
+    font-size: 12px;
+    margin-top: 2px;
+  }
+
+  .card-desc {
+    font-size: 11px;
+    margin-top: 2px;
   }
 
   .controls-hint {

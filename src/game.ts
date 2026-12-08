@@ -1,9 +1,6 @@
 // src/game.ts
 import { SynthAudioEngine } from './core/audio';
-import {
-  PointerInputController,
-  type PointerSnapshot,
-} from './core/input';
+import { PointerInputController } from './core/input';
 import { DualClockLoop } from './core/loop';
 import {
   SeededRNG,
@@ -107,6 +104,7 @@ const GLIDE_INITIAL_SPEED = 360;
 const BUFFER_WINDOW_SEC = 0.16;
 const AIM_SMOOTHING_RATE = 32;
 const MAGNETISM_PADDING_PX = 8;
+const SLINGSHOT_DEADZONE_PX = 16;
 
 export class VectorSlashGame {
   private readonly canvas: HTMLCanvasElement;
@@ -145,11 +143,15 @@ export class VectorSlashGame {
   private facingDir: Vec2 = { x: 0, y: -1 };
   private glideVel: Vec2 = { x: 0, y: 0 };
 
-  // Aiming & magnetism
+ // Aiming, magnetism & bottom slingshot pad
   private targetAimDir: Vec2 | null = null;
   private smoothedAimDir: Vec2 | null = null;
   private effectiveAimDir: Vec2 | null = null;
-  private latestSnapshot: PointerSnapshot;
+  private slingshotPointerId: number | null = null;
+  private slingshotAnchor: Vec2 | null = null;
+  private slingshotCurrent: Vec2 | null = null;
+  private slingshotPullDist = 0;
+  private slingshotDir: Vec2 | null = null;
 
   // Input buffering
   private queuedHoldAim = false;
@@ -189,9 +191,13 @@ export class VectorSlashGame {
   private readonly comboEl = document.getElementById('combo-label')!;
   private readonly stateEl = document.getElementById('state-label')!;
   private readonly focusEl = document.getElementById('focus-fill')!;
-  private readonly aimModeBtnEl = document.getElementById('aim-mode-btn')!;
   private readonly muteBtnEl = document.getElementById('mute-btn')!;
   private readonly seedModeBtnEl = document.getElementById('seed-mode-btn')!;
+  private readonly slingshotPadEl = document.getElementById('slingshot-pad')!;
+  private readonly slingshotCanvas = document.getElementById(
+    'slingshot-canvas'
+  ) as HTMLCanvasElement;
+  private readonly slingshotCtx: CanvasRenderingContext2D;
   private readonly armorLabelEl = document.getElementById('armor-label')!;
   private readonly buildPillsEl = document.getElementById('build-pills')!;
   private readonly jamBannerEl = document.getElementById('jam-banner')!;
@@ -231,20 +237,23 @@ export class VectorSlashGame {
     if (!context) throw new Error('Canvas 2D context unavailable');
     this.ctx = context;
 
+    const sCtx = this.slingshotCanvas.getContext('2d');
+    if (!sCtx) throw new Error('Slingshot 2D context unavailable');
+    this.slingshotCtx = sCtx;
+
     this.handleResize();
     window.addEventListener('resize', () => this.handleResize());
 
     this.input = new PointerInputController(canvas, LOGICAL_SIZE, 22, {
-      onPointerDown: (snap) => {
-        this.audio.unlock();
-        this.handlePointerDown(snap);
-      },
-      onPointerMove: (snap) => this.handlePointerMove(snap),
-      onPointerUp: (snap) => this.handlePointerUp(snap),
+      onPointerDown: () => this.audio.unlock(),
+      onPointerMove: () => {},
+      onPointerUp: () => {},
       onAimCancel: () => this.handleAimCancel(),
-     onModeToggle: () => this.handleModeToggle(),
+      onModeToggle: () => {},
       onResetKey: () => this.resetRun(true),
     });
+
+    this.bindSlingshotEvents();
 
     this.startBtnEl.addEventListener('click', () => {
       this.audio.unlock();
@@ -253,10 +262,6 @@ export class VectorSlashGame {
     this.restartBtnEl.addEventListener('click', () => {
       this.audio.unlock();
       this.resetRun(true);
-    });
-    this.aimModeBtnEl.addEventListener('click', () => {
-      this.audio.unlock();
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }));
     });
     this.muteBtnEl.addEventListener('click', () => {
       this.audio.unlock();
@@ -337,15 +342,7 @@ export class VectorSlashGame {
       }
     });
 
-    const isTouchDevice =
-      window.matchMedia('(pointer: coarse)').matches ||
-      navigator.maxTouchPoints > 0;
-    if (isTouchDevice && this.input.getSnapshot().mode === 'DIRECT') {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }));
-    }
-    this.latestSnapshot = this.input.getSnapshot();
-
-    this.loop = new DualClockLoop(
+   this.loop = new DualClockLoop(
       (simDt) => this.fixedUpdate(simDt),
       (realDt) => this.visualUpdate(realDt),
       () => this.render()
@@ -358,11 +355,18 @@ export class VectorSlashGame {
     this.loop.start();
   }
 
-  private handleResize(): void {
+ private handleResize(): void {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.canvas.width = LOGICAL_SIZE * dpr;
     this.canvas.height = LOGICAL_SIZE * dpr;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const rect = this.slingshotPadEl.getBoundingClientRect();
+    const padW = Math.max(240, Math.round(rect.width || 600));
+    const padH = Math.max(110, Math.round(rect.height || 132));
+    this.slingshotCanvas.width = padW * dpr;
+    this.slingshotCanvas.height = padH * dpr;
+    this.slingshotCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   private toggleSeedMode(): void {
@@ -398,7 +402,8 @@ export class VectorSlashGame {
     // Cancel active aiming/dash state so resuming never triggers a phantom dash
     this.pausedFromState =
       this.state === 'RECOVERING' ? 'RECOVERING' : 'IDLE';
-    this.input.forceClear();
+ this.input.forceClear();
+    this.clearSlingshotState();
     this.targetAimDir = null;
     this.smoothedAimDir = null;
     this.effectiveAimDir = null;
@@ -433,7 +438,8 @@ export class VectorSlashGame {
   }
 
   private resetRun(autoStart = false): void {
-    this.input.forceClear();
+  this.input.forceClear();
+    this.clearSlingshotState();
     resetEntityIds();
 
     this.todayUtc = getTodayUtcDateString();
@@ -549,8 +555,8 @@ export class VectorSlashGame {
             <span class="card-rarity">${upg.rarity}</span>
             <span class="card-hotkey">[${idx + 1}]</span>
           </div>
-          <div class="card-name" style="margin-top:8px;">${upg.name}</div>
-          <p class="card-desc" style="margin-top:8px;">${upg.desc}</p>
+   <div class="card-name">${upg.name}</div>
+          <p class="card-desc">${upg.desc}</p>
         </div>
         <div class="card-stack">RANK ${ownedCount + 1} / ${upg.maxStacks}</div>
       `;
@@ -680,92 +686,128 @@ export class VectorSlashGame {
     this.gameoverOverlayEl.classList.remove('hidden');
   }
 
-  private resolveRawAimDirection(snap: PointerSnapshot): Vec2 | null {
-    if (snap.mode === 'TETHER') {
-      return snap.rawTetherDir;
-    }
-    const dx = snap.currentPos.x - this.playerPos.x;
-    const dy = snap.currentPos.y - this.playerPos.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist < 14) {
-      return this.facingDir;
-    }
-    return { x: dx / dist, y: dy / dist };
+  private clearSlingshotState(): void {
+    this.slingshotPointerId = null;
+    this.slingshotAnchor = null;
+    this.slingshotCurrent = null;
+    this.slingshotPullDist = 0;
+    this.slingshotDir = null;
+    this.slingshotPadEl.classList.remove('active');
   }
 
-  private handleModeToggle(): void {
-    this.latestSnapshot = this.input.getSnapshot();
-    if (this.state === 'AIMING') {
-      this.targetAimDir = this.resolveRawAimDirection(this.latestSnapshot);
-    }
+  private getPadLocalPos(e: PointerEvent): Vec2 {
+    const rect = this.slingshotPadEl.getBoundingClientRect();
+    return {
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    };
   }
 
-  private handlePointerDown(snap: PointerSnapshot): void {
-    if (
-      this.state === 'DEAD' ||
-      this.state === 'DRAFTING' ||
-      this.state === 'PAUSED' ||
-      this.state === 'TITLE'
-    ) {
-      return;
-    }
-    this.latestSnapshot = snap;
+  private bindSlingshotEvents(): void {
+    this.slingshotPadEl.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      this.clearSlingshotState();
+      this.handleAimCancel();
+    });
 
-    if (this.state === 'IDLE') {
-      this.enterAimState(snap);
-    } else {
-      this.queuedHoldAim = true;
-    }
-  }
-
-  private handlePointerMove(snap: PointerSnapshot): void {
-    if (
-      this.state === 'DEAD' ||
-      this.state === 'DRAFTING' ||
-      this.state === 'PAUSED' ||
-      this.state === 'TITLE'
-    ) {
-      return;
-    }
-    this.latestSnapshot = snap;
-    if (this.state === 'AIMING') {
-      this.targetAimDir = this.resolveRawAimDirection(snap);
-    }
-  }
-
-  private handlePointerUp(snap: PointerSnapshot): void {
-    if (
-      this.state === 'DEAD' ||
-      this.state === 'DRAFTING' ||
-      this.state === 'PAUSED' ||
-      this.state === 'TITLE'
-    ) {
-      return;
-    }
-    this.latestSnapshot = snap;
-    this.queuedHoldAim = false;
-
-    if (this.state === 'AIMING') {
-      const fireDir =
-        this.effectiveAimDir ??
-        this.smoothedAimDir ??
-        this.resolveRawAimDirection(snap);
-
-      if (!fireDir) {
+    this.slingshotPadEl.addEventListener('pointerdown', (e) => {
+      if (e.button === 2) {
+        this.clearSlingshotState();
         this.handleAimCancel();
         return;
       }
-      this.executeDash(fireDir);
-      return;
-    }
+      this.audio.unlock();
+      if (
+        this.state === 'DEAD' ||
+        this.state === 'DRAFTING' ||
+        this.state === 'PAUSED' ||
+        this.state === 'TITLE'
+      ) {
+        return;
+      }
+      if (this.slingshotPointerId !== null) return;
 
-    if (this.state === 'DASHING' || this.state === 'RECOVERING') {
-      const quickDir = this.resolveRawAimDirection(snap);
-      if (quickDir) {
-        this.bufferedQuickDir = quickDir;
+      this.slingshotPointerId = e.pointerId;
+      this.slingshotPadEl.setPointerCapture(e.pointerId);
+      this.slingshotPadEl.classList.add('active');
+
+      const pos = this.getPadLocalPos(e);
+      this.slingshotAnchor = { ...pos };
+      this.slingshotCurrent = { ...pos };
+      this.slingshotPullDist = 0;
+      this.slingshotDir = null;
+
+      if (this.state === 'IDLE') {
+        this.enterAimState();
+      } else {
+        this.queuedHoldAim = true;
+      }
+    });
+
+    this.slingshotPadEl.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== this.slingshotPointerId || !this.slingshotAnchor) {
+        return;
+      }
+      const pos = this.getPadLocalPos(e);
+      this.slingshotCurrent = pos;
+
+      // Pull vector = finger - anchor; Slingshot launch = opposite (-pull)
+      const pullX = pos.x - this.slingshotAnchor.x;
+      const pullY = pos.y - this.slingshotAnchor.y;
+      const dist = Math.hypot(pullX, pullY);
+      this.slingshotPullDist = dist;
+
+      if (dist >= SLINGSHOT_DEADZONE_PX) {
+        this.slingshotDir = { x: -pullX / dist, y: -pullY / dist };
+      } else {
+        this.slingshotDir = null;
+      }
+
+      if (this.state === 'AIMING') {
+        this.targetAimDir = this.slingshotDir;
+      }
+    });
+
+    const releaseSlingshot = (e: PointerEvent, cancelled: boolean): void => {
+      if (e.pointerId !== this.slingshotPointerId) return;
+      if (this.slingshotPadEl.hasPointerCapture(e.pointerId)) {
+        this.slingshotPadEl.releasePointerCapture(e.pointerId);
+      }
+
+      const fireDir = cancelled
+        ? null
+        : (this.effectiveAimDir ?? this.smoothedAimDir ?? this.slingshotDir);
+      const wasArmed =
+        !cancelled && this.slingshotPullDist >= SLINGSHOT_DEADZONE_PX;
+
+      this.clearSlingshotState();
+      this.queuedHoldAim = false;
+
+      if (this.state === 'AIMING') {
+        if (!wasArmed || !fireDir) {
+          this.handleAimCancel();
+          return;
+        }
+        this.executeDash(fireDir);
+        return;
+      }
+
+      if (
+        wasArmed &&
+        fireDir &&
+        (this.state === 'DASHING' || this.state === 'RECOVERING')
+      ) {
+        this.bufferedQuickDir = fireDir;
         this.bufferedQuickTimer = BUFFER_WINDOW_SEC;
       }
-    }
+    };
+
+    this.slingshotPadEl.addEventListener('pointerup', (e) =>
+      releaseSlingshot(e, false)
+    );
+    this.slingshotPadEl.addEventListener('pointercancel', (e) =>
+      releaseSlingshot(e, true)
+    );
   }
 
   private handleAimCancel(): void {
@@ -781,7 +823,7 @@ export class VectorSlashGame {
     }
   }
 
-  private enterAimState(snap: PointerSnapshot): void {
+  private enterAimState(): void {
     if (this.focus <= 2 || this.state === 'DEAD' || this.state === 'DRAFTING') {
       return;
     }
@@ -794,7 +836,7 @@ export class VectorSlashGame {
     this.queuedHoldAim = false;
     this.bufferedQuickDir = null;
 
-    const initialDir = this.resolveRawAimDirection(snap);
+    const initialDir = this.slingshotDir;
     this.targetAimDir = initialDir;
     this.smoothedAimDir = initialDir ? { ...initialDir } : null;
     this.effectiveAimDir = initialDir
@@ -867,9 +909,8 @@ export class VectorSlashGame {
     if (this.state === 'DEAD' || this.state === 'DRAFTING') return;
     this.state = 'IDLE';
 
-    const liveSnap = this.input.getSnapshot();
-    if (this.queuedHoldAim && liveSnap.isDown) {
-      this.enterAimState(liveSnap);
+  if (this.queuedHoldAim && this.slingshotPointerId !== null) {
+      this.enterAimState();
       return;
     }
 
@@ -1354,11 +1395,7 @@ export class VectorSlashGame {
       }
     }
 
-    if (this.state === 'AIMING') {
-      if (this.latestSnapshot.mode === 'DIRECT') {
-        this.targetAimDir = this.resolveRawAimDirection(this.latestSnapshot);
-      }
-
+   if (this.state === 'AIMING') {
       if (!this.targetAimDir) {
         this.smoothedAimDir = null;
         this.effectiveAimDir = null;
@@ -1532,8 +1569,7 @@ export class VectorSlashGame {
           : '#00F0FF';
     this.focusEl.style.transform = `scaleX(${this.focus / this.build.focusMax})`;
 
-   this.aimModeBtnEl.textContent = `AIM: ${this.latestSnapshot.mode}`;
-    this.muteBtnEl.textContent = this.audio.isMuted() ? 'SFX: OFF' : 'SFX: ON';
+ this.muteBtnEl.textContent = this.audio.isMuted() ? 'SFX: OFF' : 'SFX: ON';
 
     this.armorLabelEl.classList.toggle('hidden', this.armorCharges <= 0);
     if (this.armorCharges > 0) {
@@ -1607,39 +1643,9 @@ export class VectorSlashGame {
     // 3. Ground Spawn Telegraphs
     renderSpawnTelegraphs(ctx, this.director.getTelegraphs());
 
-    // 4. Raycast Aim Preview
+   // 4. Raycast Aim Preview
     let preview: AimPreview | null = null;
     if (this.state === 'AIMING') {
-      if (this.latestSnapshot.mode === 'TETHER') {
-        const { anchorPos, currentPos } = this.latestSnapshot;
-        ctx.save();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(anchorPos.x, anchorPos.y, 22, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(anchorPos.x, anchorPos.y);
-        ctx.lineTo(currentPos.x, currentPos.y);
-        ctx.stroke();
-
-        ctx.fillStyle = '#00F0FF';
-        ctx.beginPath();
-        ctx.arc(currentPos.x, currentPos.y, 5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      } else {
-        const { currentPos } = this.latestSnapshot;
-        ctx.save();
-        ctx.strokeStyle = 'rgba(0, 240, 255, 0.45)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(currentPos.x, currentPos.y, 10, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
       if (this.effectiveAimDir) {
         preview = computeAimPreview(
           this.playerPos,
@@ -1823,5 +1829,115 @@ export class VectorSlashGame {
     ctx.restore();
 
     ctx.restore();
+
+    this.renderSlingshotPad();
+  }
+
+  private renderSlingshotPad(): void {
+    const sCtx = this.slingshotCtx;
+    const rect = this.slingshotPadEl.getBoundingClientRect();
+    const w = rect.width || 600;
+    const h = rect.height || 132;
+
+    sCtx.clearRect(0, 0, w, h);
+
+    // Subtle tactical grid inside pad
+    sCtx.strokeStyle = 'rgba(30, 41, 59, 0.45)';
+    sCtx.lineWidth = 1;
+    for (let x = 28; x < w; x += 28) {
+      sCtx.beginPath();
+      sCtx.moveTo(x, 0);
+      sCtx.lineTo(x, h);
+      sCtx.stroke();
+    }
+    for (let y = 28; y < h; y += 28) {
+      sCtx.beginPath();
+      sCtx.moveTo(0, y);
+      sCtx.lineTo(w, y);
+      sCtx.stroke();
+    }
+
+    if (!this.slingshotAnchor || !this.slingshotCurrent) {
+      // Idle center reticle
+      const cx = w / 2;
+      const cy = h * 0.44;
+      sCtx.strokeStyle = 'rgba(0, 240, 255, 0.28)';
+      sCtx.lineWidth = 1.5;
+      sCtx.beginPath();
+      sCtx.arc(cx, cy, 18, 0, Math.PI * 2);
+      sCtx.stroke();
+
+      sCtx.fillStyle = 'rgba(0, 240, 255, 0.45)';
+      sCtx.beginPath();
+      sCtx.arc(cx, cy, 3, 0, Math.PI * 2);
+      sCtx.fill();
+      return;
+    }
+
+    const ax = this.slingshotAnchor.x;
+    const ay = this.slingshotAnchor.y;
+    const cx = this.slingshotCurrent.x;
+    const cy = this.slingshotCurrent.y;
+    const armed = this.slingshotPullDist >= SLINGSHOT_DEADZONE_PX;
+    const bandColor = armed ? '#FFB800' : '#00F0FF';
+
+    // Cancel deadzone ring & outer anchor ring
+    sCtx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    sCtx.lineWidth = 1.5;
+    sCtx.setLineDash([4, 4]);
+    sCtx.beginPath();
+    sCtx.arc(ax, ay, SLINGSHOT_DEADZONE_PX, 0, Math.PI * 2);
+    sCtx.stroke();
+    sCtx.setLineDash([]);
+
+    sCtx.strokeStyle = bandColor;
+    sCtx.lineWidth = 2;
+    sCtx.beginPath();
+    sCtx.arc(ax, ay, 28, 0, Math.PI * 2);
+    sCtx.stroke();
+
+    // Stretched rubber band (anchor -> finger)
+    sCtx.strokeStyle = bandColor;
+    sCtx.lineWidth = 3;
+    sCtx.beginPath();
+    sCtx.moveTo(ax, ay);
+    sCtx.lineTo(cx, cy);
+    sCtx.stroke();
+
+    // Finger pull handle
+    sCtx.fillStyle = bandColor;
+    sCtx.beginPath();
+    sCtx.arc(cx, cy, 7, 0, Math.PI * 2);
+    sCtx.fill();
+
+    // Forward launch arrow (opposite direction) when armed
+    const launchDir = this.effectiveAimDir ?? this.slingshotDir;
+    if (armed && launchDir) {
+      const arrowLen = Math.min(54, Math.max(32, this.slingshotPullDist * 0.75));
+      const tipX = ax + launchDir.x * arrowLen;
+      const tipY = ay + launchDir.y * arrowLen;
+      const angle = Math.atan2(launchDir.y, launchDir.x);
+
+      sCtx.strokeStyle = '#00F0FF';
+      sCtx.lineWidth = 2.5;
+      sCtx.beginPath();
+      sCtx.moveTo(ax, ay);
+      sCtx.lineTo(tipX, tipY);
+      sCtx.stroke();
+
+      sCtx.fillStyle = '#00F0FF';
+      sCtx.beginPath();
+      sCtx.moveTo(tipX, tipY);
+      sCtx.lineTo(
+        tipX - Math.cos(angle - 0.45) * 10,
+        tipY - Math.sin(angle - 0.45) * 10
+      );
+      sCtx.lineTo(
+        tipX - Math.cos(angle + 0.45) * 10,
+        tipY - Math.sin(angle + 0.45) * 10
+      );
+      sCtx.closePath();
+      sCtx.fill();
+    }
   }
 }

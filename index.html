@@ -25,9 +25,6 @@
 
         <div class="hud-group hud-controls">
           <span id="state-label" class="hud-state">TITLE</span>
-          <button id="aim-mode-btn" type="button" class="hud-btn" title="Switch Aim Mode [C]">
-            AIM: DIRECT
-          </button>
           <button id="mute-btn" type="button" class="hud-btn" title="Toggle Audio [M]">
             SFX: ON
           </button>
@@ -76,8 +73,8 @@
 
             <div class="briefing-grid">
               <div class="briefing-item">
-                <span class="briefing-tag cyan">CONTROLS</span>
-                <p><strong>Hold &amp; Drag</strong> to enter bullet-time &amp; aim. <strong>Release</strong> to dash-slice. Use <strong>AIM: TETHER</strong> on phones for virtual joystick aiming.</p>
+                <span class="briefing-tag cyan">SLINGSHOT CONTROLS</span>
+                <p><strong>Pull back</strong> inside the bottom pad to enter bullet-time &amp; aim opposite. <strong>Release</strong> to launch. Release in center ring to cancel.</p>
               </div>
               <div class="briefing-item">
                 <span class="briefing-tag amber">AEGIS SHIELD</span>
@@ -177,11 +174,19 @@
         </section>
       </main>
 
+      <!-- Dedicated Bottom Slingshot Control Pad -->
+      <section id="slingshot-pad" class="slingshot-pad" aria-label="Slingshot Aim Control">
+        <canvas id="slingshot-canvas"></canvas>
+        <div id="slingshot-hint" class="slingshot-hint">
+          SLINGSHOT PAD · PULL BACK TO AIM · RELEASE TO SLASH
+        </div>
+      </section>
+
       <!-- Bottom Build & Controls Bar -->
       <footer class="hud-footer">
         <div id="build-pills" class="build-pills"></div>
         <div class="controls-hint">
-          HOLD TO AIM · RELEASE TO SLASH · [C] AIM MODE · [M] MUTE · [ESC] PAUSE
+          PULL BACK IN PAD TO AIM · RELEASE TO LAUNCH · [M] MUTE · [ESC] PAUSE
         </div>
       </footer>
     </div>
