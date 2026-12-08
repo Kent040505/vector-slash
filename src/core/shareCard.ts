@@ -18,6 +18,20 @@ export interface RunShareData {
 
 export type ShareOutcome = 'SHARED' | 'COPIED_IMAGE' | 'DOWNLOADED_AND_COPIED';
 
+function getGameShareUrl(): string {
+  if (typeof window === 'undefined' || !window.location) return '';
+  const cleanPath = window.location.pathname.replace(/\/index\.html$/i, '/');
+  return `${window.location.origin}${cleanPath}`;
+}
+
+function getGameDisplayUrl(): string {
+  if (typeof window === 'undefined' || !window.location) return 'vector-slash';
+  const cleanPath = window.location.pathname
+    .replace(/\/index\.html$/i, '')
+    .replace(/\/$/, '');
+  return `${window.location.host}${cleanPath}`;
+}
+
 function drawRoundRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -256,15 +270,10 @@ function renderRunCardCanvas(data: RunShareData): HTMLCanvasElement {
   ctx.lineTo(width - 36, 346);
   ctx.stroke();
 
-  const hostUrl =
-    typeof window !== 'undefined' && window.location?.host
-      ? window.location.host
-      : 'vector-slash';
-
   ctx.textAlign = 'left';
   ctx.font = '700 12px "Consolas", "Menlo", monospace';
   ctx.fillStyle = '#64748B';
-  ctx.fillText(hostUrl, 36, 372);
+  ctx.fillText(getGameDisplayUrl(), 36, 372);
 
   ctx.textAlign = 'right';
   ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
@@ -297,10 +306,7 @@ function canvasToPngSync(canvas: HTMLCanvasElement): {
 
 function buildTextSummary(data: RunShareData): string {
   const scoreStr = formatCompactScore(data.score, 100_000_000);
-  const url =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : '';
+  const url = getGameShareUrl();
 
   if (data.lang === 'zh') {
     const mode = data.isDailyMode ? `每日挑战(${data.todayUtc})` : '标准模式';
@@ -373,10 +379,7 @@ export async function shareOrCopyRunCard(
   const canvas = renderRunCardCanvas(data);
   const { blob, dataUrl } = canvasToPngSync(canvas);
   const summary = buildTextSummary(data);
-  const shareUrl =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : '';
+  const shareUrl = getGameShareUrl();
 
   const mobile = isMobileOrTablet();
 
