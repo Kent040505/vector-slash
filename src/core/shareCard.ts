@@ -211,7 +211,7 @@ function renderRunCardCanvas(data: RunShareData): HTMLCanvasElement {
     ctx.fillText(st.value, cx + 14, cardY + 58);
   });
 
-  // 7. Build Upgrade Pills (up to 4 + overflow count)
+  // 7. Build Upgrade Pills
   const pillY = 304;
   if (data.buildLabels.length > 0) {
     let cursorX = 36;
@@ -248,7 +248,7 @@ function renderRunCardCanvas(data: RunShareData): HTMLCanvasElement {
     );
   }
 
-  // 8. Footer divider & natural challenge line
+  // 8. Footer divider & challenge line
   ctx.strokeStyle = '#1E293B';
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -278,6 +278,24 @@ function renderRunCardCanvas(data: RunShareData): HTMLCanvasElement {
   return canvas;
 }
 
+// Synchronous PNG encoding keeps the user-gesture token intact for navigator.share()
+function canvasToPngSync(canvas: HTMLCanvasElement): {
+  blob: Blob;
+  dataUrl: string;
+} {
+  const dataUrl = canvas.toDataURL('image/png');
+  const base64 = dataUrl.split(',')[1] ?? '';
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return {
+    blob: new Blob([bytes], { type: 'image/png' }),
+    dataUrl,
+  };
+}
+
 function buildTextSummary(data: RunShareData): string {
   const scoreStr = formatCompactScore(data.score, 100_000_000);
   const url =
@@ -294,48 +312,127 @@ function buildTextSummary(data: RunShareData): string {
   return `VECTOR SLASH [${mode}] — Rank ${data.grade} | Score ${scoreStr} | Wave ${data.wave} | Max Combo x${data.maxCombo} — Can you beat this run? ${url}`.trim();
 }
 
+// Fallback lightbox for in-app WebViews (e.g. WeChat) where OS share API is blocked
+function showMobileImageLightbox(dataUrl: string, lang: Lang): void {
+  const existing = document.getElementById('vs-share-lightbox');
+  if (existing) existing.remove();
+
+  const isZh = lang === 'zh';
+  const overlay = document.createElement('div');
+  overlay.id = 'vs-share-lightbox';
+  overlay.style.cssText =
+    'position:fixed;inset:0;z-index:9999;background:rgba(4,7,13,0.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:18px;backdrop-filter:blur(8px);';
+
+  const img = document.createElement('img');
+  img.src = dataUrl;
+  img.alt = 'Vector Slash Run Card';
+  img.style.cssText =
+    'width:min(94vw,540px);height:auto;border-radius:10px;border:1.5px solid #00F0FF;box-shadow:0 16px 48px rgba(0,0,0,0.85);user-select:auto;-webkit-user-select:auto;-webkit-touch-callout:default;';
+
+  const hint = document.createElement('div');
+  hint.textContent = isZh
+    ? '长按上方战绩图即可直接保存或转发给好友'
+    : 'Long-press the image above to save or forward';
+  hint.style.cssText =
+    'color:#CBD5E1;font-size:13px;font-weight:700;text-align:center;';
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.textContent = isZh ? '关闭预览' : 'CLOSE';
+  closeBtn.style.cssText =
+    'background:#131C2E;color:#F8FAFC;border:1px solid #2B3B55;border-radius:6px;padding:9px 22px;font-size:12px;font-weight:800;letter-spacing:0.06em;cursor:pointer;';
+
+  const cleanup = (): void => overlay.remove();
+  closeBtn.addEventListener('click', cleanup);
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) cleanup();
+  });
+
+  overlay.appendChild(img);
+  overlay.appendChild(hint);
+  overlay.appendChild(closeBtn);
+  document.body.appendChild(overlay);
+}
+
 export async function shareOrCopyRunCard(
   data: RunShareData
 ): Promise<ShareOutcome> {
   const canvas = renderRunCardCanvas(data);
-  const blobPromise = new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob) resolve(blob);
-      else reject(new Error('Failed to encode PNG'));
-    }, 'image/png');
-  });
+  const { blob, dataUrl } = canvasToPngSync(canvas);
+  const summary = buildTextSummary(data);
+  const shareUrl =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : '';
 
-  const isMobileTouch =
+  const isTouchDevice =
     typeof navigator !== 'undefined' &&
-    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+      navigator.maxTouchPoints > 1);
 
-  // 1. Mobile native share sheet with PNG attachment
-  if (isMobileTouch && typeof navigator.share === 'function') {
-    try {
-      const blob = await blobPromise;
-      const file = new File([blob], `vector-slash-w${data.wave}.png`, {
-        type: 'image/png',
-      });
-      if (
-        typeof navigator.canShare === 'function' &&
-        navigator.canShare({ files: [file] })
-      ) {
+  // 1. Mobile native OS share sheet (triggered synchronously within tap gesture)
+  if (isTouchDevice && typeof navigator.share === 'function') {
+    const file = new File([blob], `vector-slash-w${data.wave}.png`, {
+      type: 'image/png',
+    });
+
+    const canShareFiles =
+      typeof navigator.canShare === 'function' &&
+      navigator.canShare({ files: [file] });
+
+    if (canShareFiles) {
+      try {
         await navigator.share({
           files: [file],
           title: 'VECTOR SLASH',
-          text: buildTextSummary(data),
+          text: summary,
         });
         return 'SHARED';
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') {
+          return 'SHARED';
+        }
+        // Retry with file-only payload for Android browsers that reject files + text together
+        try {
+          await navigator.share({ files: [file] });
+          return 'SHARED';
+        } catch (err2) {
+          if ((err2 as Error)?.name === 'AbortError') {
+            return 'SHARED';
+          }
+        }
       }
+    }
+
+    // Tier 1b: Mobile Web Share Level 1 (native share sheet with text + link)
+    try {
+      await navigator.share({
+        title: 'VECTOR SLASH',
+        text: summary,
+        url: shareUrl,
+      });
+      return 'SHARED';
     } catch (err) {
       if ((err as Error)?.name === 'AbortError') {
         return 'SHARED';
       }
-      // Fall through to clipboard/download if share sheet fails
     }
   }
 
-  // 2. Desktop clipboard PNG write (pass Promise synchronously to keep user gesture)
+  // 2. In-app mobile WebViews (e.g. WeChat) where navigator.share is disabled: show long-pressable <img>
+  if (isTouchDevice) {
+    showMobileImageLightbox(dataUrl, data.lang);
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(summary);
+      } catch {
+        // Ignore clipboard restriction in sandboxed WebView
+      }
+    }
+    return 'SHARED';
+  }
+
+  // 3. Desktop clipboard PNG write
   if (
     typeof navigator !== 'undefined' &&
     navigator.clipboard &&
@@ -344,7 +441,7 @@ export async function shareOrCopyRunCard(
   ) {
     try {
       await navigator.clipboard.write([
-        new ClipboardItem({ 'image/png': blobPromise }),
+        new ClipboardItem({ 'image/png': blob }),
       ]);
       return 'COPIED_IMAGE';
     } catch {
@@ -352,8 +449,7 @@ export async function shareOrCopyRunCard(
     }
   }
 
-  // 3. Universal fallback: download PNG + copy text summary
-  const blob = await blobPromise;
+  // 4. Desktop fallback: download PNG + copy text summary
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -365,7 +461,7 @@ export async function shareOrCopyRunCard(
 
   if (navigator.clipboard?.writeText) {
     try {
-      await navigator.clipboard.writeText(buildTextSummary(data));
+      await navigator.clipboard.writeText(summary);
     } catch {
       // Ignore text copy restriction
     }
