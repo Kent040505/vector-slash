@@ -129,6 +129,7 @@ interface RailBeam {
   to: Vec2;
   life: number;
   maxLife: number;
+  arcCooldown: number;
 }
 
 interface VoidVortex {
@@ -1105,17 +1106,37 @@ export class VectorSlashGame {
   }
 
   private syncBuildPills(): void {
-    this.buildPillsEl.innerHTML = '';
-    for (const [id, count] of this.ownedUpgrades.entries()) {
-      const def = UPGRADE_POOL.find((u) => u.id === id);
-      if (!def) continue;
-      const label = this.lang === 'zh' ? def.nameZh : def.name;
-      const pill = document.createElement('span');
-      pill.className = 'build-pill';
-      pill.textContent = count > 1 ? `${label} x${count}` : label;
-      this.buildPillsEl.appendChild(pill);
-    }
+  this.buildPillsEl.innerHTML = '';
+  const fusions: { zh: string; en: string }[] = [];
+  if (this.build.hasArcLanceFusion) {
+    fusions.push({ zh: '融合·电弧光矛', en: 'FUSION: ARC-LANCE' });
   }
+  if (this.build.hasSingularityRicochetFusion) {
+    fusions.push({ zh: '融合·弹射黑洞', en: 'FUSION: RIFT-BOUNCE' });
+  }
+  if (this.build.hasChronoBladeFusion) {
+    fusions.push({ zh: '融合·时停刃阵', en: 'FUSION: CHRONO-BLADE' });
+  }
+
+  for (const f of fusions) {
+    const pill = document.createElement('span');
+    pill.className = 'build-pill';
+    pill.style.borderColor = '#FFB800';
+    pill.style.color = '#FDE047';
+    pill.textContent = this.lang === 'zh' ? f.zh : f.en;
+    this.buildPillsEl.appendChild(pill);
+  }
+
+  for (const [id, count] of this.ownedUpgrades.entries()) {
+    const def = UPGRADE_POOL.find((u) => u.id === id);
+    if (!def) continue;
+    const label = this.lang === 'zh' ? def.nameZh : def.name;
+    const pill = document.createElement('span');
+    pill.className = 'build-pill';
+    pill.textContent = count > 1 ? `${label} x${count}` : label;
+    this.buildPillsEl.appendChild(pill);
+  }
+}
 
   private spawnXpOrbs(origin: Vec2, totalXp: number): void {
     if (totalXp <= 0) return;
@@ -1499,10 +1520,10 @@ export class VectorSlashGame {
       this.slingshotDir = null;
 
       if (this.state === 'IDLE') {
-        this.enterAimState();
-      } else {
-        this.queuedHoldAim = true;
-      }
+     this.queuedHoldAim = true;
+   } else {
+     this.queuedHoldAim = true;
+   }
     });
 
     this.slingshotPadEl.addEventListener('pointermove', (e) => {
@@ -1523,9 +1544,12 @@ export class VectorSlashGame {
         this.slingshotDir = null;
       }
 
-      if (this.state === 'AIMING') {
-        this.targetAimDir = this.slingshotDir;
-      }
+      if (this.state === 'IDLE' && this.queuedHoldAim && dist >= SLINGSHOT_DEADZONE_PX) {
+     this.enterAimState();
+   }
+   if (this.state === 'AIMING') {
+     this.targetAimDir = this.slingshotDir;
+   }
     });
 
     const releaseSlingshot = (e: PointerEvent, cancelled: boolean): void => {
@@ -2045,10 +2069,13 @@ export class VectorSlashGame {
     );
     this.anchorJamActive = enemyOutcome.anchorJamActive;
 
-    // 1. Orbital Sawblades rotation & contact shredding
-    if (this.build.orbitalBladeCount > 0) {
-      this.orbitalAngle += simDt * 4.8;
-      const orbitRadius = 56;
+    // 1. Orbital Sawblades rotation & contact shredding (+ Chrono Blade fusion)
+if (this.build.orbitalBladeCount > 0) {
+ const chronoActive =
+   this.build.hasChronoBladeFusion && this.chronoFreezeTimer > 0;
+ this.orbitalAngle += simDt * (chronoActive ? 8.6 : 4.8);
+ const orbitRadius = chronoActive ? 68 : 56;
+ const bladeHitRadius = chronoActive ? 20 : 14;
       for (let b = 0; b < this.build.orbitalBladeCount; b++) {
         const a =
           this.orbitalAngle + (Math.PI * 2 * b) / this.build.orbitalBladeCount;
@@ -2058,7 +2085,7 @@ export class VectorSlashGame {
           if (!enemy.alive || enemy.spawnGrace > 0) continue;
           if (
             Math.hypot(enemy.pos.x - bx, enemy.pos.y - by) <=
-            enemy.radius + 14
+            enemy.radius + bladeHitRadius
           ) {
             if (enemy.type === 'AEGIS' && enemy.shieldActive) {
               enemy.shieldActive = false;
@@ -2089,6 +2116,15 @@ export class VectorSlashGame {
       if (beam.life <= 0) {
         this.railBeams.splice(i, 1);
         continue;
+      }
+      beam.arcCooldown -= simDt;
+      if (this.build.hasArcLanceFusion && beam.arcCooldown <= 0) {
+        beam.arcCooldown = 0.24;
+        const midPt = {
+          x: (beam.from.x + beam.to.x) * 0.5,
+          y: (beam.from.y + beam.to.y) * 0.5,
+        };
+        this.triggerArcLightning(midPt, 2);
       }
       for (const enemy of this.enemies) {
         if (!enemy.alive || enemy.spawnGrace > 0) continue;
@@ -2194,11 +2230,15 @@ export class VectorSlashGame {
         this.focus - this.build.focusDrainPerSec * (simDt / activeScale)
       );
       if (this.focus <= 0) {
-        const fireVec =
-          this.effectiveAimDir ?? this.smoothedAimDir ?? this.facingDir;
-        this.input.forceClear();
-        this.executeDash(fireVec);
-      }
+     const fireVec = this.effectiveAimDir ?? this.smoothedAimDir;
+     this.input.forceClear();
+     this.clearSlingshotState();
+     if (fireVec && this.slingshotPullDist >= SLINGSHOT_DEADZONE_PX) {
+       this.executeDash(fireVec);
+     } else {
+       this.handleAimCancel();
+     }
+   }
     } else {
       this.focus = Math.min(
         this.build.focusMax,
@@ -2268,6 +2308,7 @@ export class VectorSlashGame {
             to: { ...sub.endPos },
             life: 0.55,
             maxLife: 0.55,
+            arcCooldown: 0.12,
           });
         }
 
@@ -2311,6 +2352,16 @@ export class VectorSlashGame {
           if (this.build.empBounceRadius > 0) {
             this.triggerEmpBounce(sub.endPos, this.build.empBounceRadius);
           }
+          if (this.build.hasSingularityRicochetFusion) {
+            this.voidVortices.push({
+              x: sub.endPos.x,
+              y: sub.endPos.y,
+              radius: 135,
+              life: 0.9,
+              maxLife: 0.9,
+              angle: 0,
+            });
+          }
           bounceGuard++;
         } else {
           break;
@@ -2324,15 +2375,14 @@ export class VectorSlashGame {
         };
 
         if (this.build.voidVortexRadius > 0) {
-          this.spawnShockwave(
-            this.playerPos,
-            this.build.voidVortexRadius,
-            '#A855F7'
-          );
+          const vortexRadius =
+            this.build.voidVortexRadius +
+            (this.build.hasSingularityRicochetFusion ? 35 : 0);
+          this.spawnShockwave(this.playerPos, vortexRadius, '#A855F7');
           this.voidVortices.push({
             x: this.playerPos.x,
             y: this.playerPos.y,
-            radius: this.build.voidVortexRadius,
+            radius: vortexRadius,
             life: 1.3,
             maxLife: 1.3,
             angle: 0,
@@ -3202,6 +3252,14 @@ export class VectorSlashGame {
       sCtx.beginPath();
       sCtx.arc(cx, cy, 3, 0, Math.PI * 2);
       sCtx.fill();
+
+      if (this.bufferedQuickDir && this.bufferedQuickTimer > 0) {
+        sCtx.strokeStyle = 'rgba(0, 240, 255, 0.7)';
+        sCtx.lineWidth = 2;
+        sCtx.beginPath();
+        sCtx.arc(cx, cy, 24, 0, Math.PI * 2);
+        sCtx.stroke();
+      }
       return;
     }
 

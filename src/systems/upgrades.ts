@@ -43,6 +43,11 @@ export interface PlayerBuildStats {
   voidVortexRadius: number;
   hasChronoExecution: boolean;
   shieldNovaRadius: number;
+
+  // Upgrade fusion synergies
+  hasArcLanceFusion: boolean;
+  hasSingularityRicochetFusion: boolean;
+  hasChronoBladeFusion: boolean;
 }
 
 export const UPGRADE_POOL: readonly UpgradeDef[] = [
@@ -200,8 +205,12 @@ export function computeBuildStats(
     phantomSideAngles,
     voidVortexRadius: voidRank > 0 ? 150 + voidRank * 40 : 0,
     hasChronoExecution: chronoRank > 0,
-    shieldNovaRadius: shieldRank > 0 ? 260 : 0,
-  };
+  shieldNovaRadius: shieldRank > 0 ? 260 : 0,
+
+  hasArcLanceFusion: arcRank > 0 && railRank > 0,
+  hasSingularityRicochetFusion: voidRank > 0 && novaRank > 0,
+  hasChronoBladeFusion: bladeRank > 0 && chronoRank > 0,
+};
 }
 
 export function rollUpgradeChoices(

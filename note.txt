@@ -3,3 +3,8 @@
 npm run dev
 
 npm run build // build to check if good
+
+强化射击体验，就好像真的拉弹弓一样把自己发射出去
+
+主页，main menu功能 start了才会开始游戏，平时游戏外面的界面
+称号功能，我可以给qiqi元老称号之类的
