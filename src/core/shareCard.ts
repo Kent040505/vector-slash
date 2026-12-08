@@ -18,8 +18,31 @@ export interface RunShareData {
 
 export type ShareOutcome = 'SHARED' | 'COPIED_IMAGE' | 'DOWNLOADED_AND_COPIED';
 
+interface CachedRunCard {
+  key: string;
+  blob: Blob;
+  dataUrl: string;
+}
+
+let cachedCard: CachedRunCard | null = null;
+let prewarmTimer: number | null = null;
+
+function buildCacheKey(data: RunShareData): string {
+  return [
+    data.score,
+    data.wave,
+    data.maxCombo,
+    data.kills,
+    data.grade,
+    data.isDailyMode ? '1' : '0',
+    data.todayUtc,
+    data.callsign,
+    data.lang,
+    data.buildLabels.join(','),
+  ].join('|');
+}
+
 function getGameShareUrl(): string {
-  // 1. Extract exact deployed path from Vite bundle URL (e.g. https://user.github.io/repo/assets/index.js)
   if (typeof import.meta !== 'undefined' && typeof import.meta.url === 'string') {
     const assetsIdx = import.meta.url.indexOf('/assets/');
     if (assetsIdx !== -1) {
@@ -29,7 +52,6 @@ function getGameShareUrl(): string {
 
   if (typeof window === 'undefined' || !window.location) return '';
 
-  // 2. Fallback to Vite BASE_URL if configured
   const baseUrl =
     typeof import.meta !== 'undefined' ? import.meta.env?.BASE_URL : undefined;
   if (baseUrl && baseUrl !== '/' && baseUrl !== './') {
@@ -37,7 +59,6 @@ function getGameShareUrl(): string {
     return `${window.location.origin}${normalizedBase.endsWith('/') ? normalizedBase : `${normalizedBase}/`}`;
   }
 
-  // 3. Fallback to current window path
   const cleanPath = window.location.pathname.replace(/\/index\.html$/i, '/');
   return `${window.location.origin}${cleanPath}`;
 }
@@ -69,11 +90,12 @@ function drawRoundRect(
 function renderRunCardCanvas(data: RunShareData): HTMLCanvasElement {
   const width = 720;
   const height = 405;
-  const dpr = 2;
+  // 1.5x (1080x608) cuts PNG pixel count by 44% vs 2x while staying sharp on mobile
+  const dpr = 1.5;
 
   const canvas = document.createElement('canvas');
-  canvas.width = width * dpr;
-  canvas.height = height * dpr;
+  canvas.width = Math.round(width * dpr);
+  canvas.height = Math.round(height * dpr);
 
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
@@ -96,21 +118,19 @@ function renderRunCardCanvas(data: RunShareData): HTMLCanvasElement {
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, width, height);
 
-  // 2. Arena tactical grid
+  // 2. Arena tactical grid (single batched path for fast rasterization)
   ctx.strokeStyle = 'rgba(30, 41, 59, 0.42)';
   ctx.lineWidth = 1;
+  ctx.beginPath();
   for (let x = 36; x < width; x += 36) {
-    ctx.beginPath();
     ctx.moveTo(x, 0);
     ctx.lineTo(x, height);
-    ctx.stroke();
   }
   for (let y = 36; y < height; y += 36) {
-    ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(width, y);
-    ctx.stroke();
   }
+  ctx.stroke();
 
   // Outer frame + corner brackets
   ctx.strokeStyle = '#22314A';
@@ -320,6 +340,39 @@ function canvasToPngSync(canvas: HTMLCanvasElement): {
   };
 }
 
+function getOrCreateRunCard(data: RunShareData): CachedRunCard {
+  const key = buildCacheKey(data);
+  if (cachedCard && cachedCard.key === key) {
+    return cachedCard;
+  }
+  const canvas = renderRunCardCanvas(data);
+  const { blob, dataUrl } = canvasToPngSync(canvas);
+  cachedCard = { key, blob, dataUrl };
+  return cachedCard;
+}
+
+/**
+ * Pre-renders and caches the share card off the click critical path
+ * (e.g. right after Game Over triggers) so tapping Share opens instantly.
+ */
+export function prepareRunCard(data: RunShareData): void {
+  const key = buildCacheKey(data);
+  if (cachedCard && cachedCard.key === key) return;
+
+  if (prewarmTimer !== null) {
+    window.clearTimeout(prewarmTimer);
+  }
+
+  prewarmTimer = window.setTimeout(() => {
+    prewarmTimer = null;
+    try {
+      getOrCreateRunCard(data);
+    } catch {
+      // Safe to ignore; click handler will encode on demand if needed
+    }
+  }, 180);
+}
+
 function buildTextSummary(data: RunShareData): string {
   const scoreStr = formatCompactScore(data.score, 100_000_000);
   const url = getGameShareUrl();
@@ -392,14 +445,13 @@ function showMobileImageLightbox(dataUrl: string, lang: Lang): void {
 export async function shareOrCopyRunCard(
   data: RunShareData
 ): Promise<ShareOutcome> {
-  const canvas = renderRunCardCanvas(data);
-  const { blob, dataUrl } = canvasToPngSync(canvas);
+  const { blob, dataUrl } = getOrCreateRunCard(data);
   const summary = buildTextSummary(data);
   const shareUrl = getGameShareUrl();
 
   const mobile = isMobileOrTablet();
 
-  // 1. Mobile / Tablet: always prioritize native OS share sheet
+  // 1. Mobile / Tablet: invoke native OS share sheet immediately from cached Blob
   if (mobile && typeof navigator.share === 'function') {
     const file = new File([blob], `vector-slash-w${data.wave}.png`, {
       type: 'image/png',
@@ -432,7 +484,6 @@ export async function shareOrCopyRunCard(
       }
     }
 
-    // Fallback to native share sheet with text + link
     try {
       await navigator.share({
         title: 'VECTOR SLASH',
@@ -447,8 +498,7 @@ export async function shareOrCopyRunCard(
     }
   }
 
-  // 2. Touch devices where navigator.share is blocked (e.g. WeChat WebView):
-  // NEVER drop into desktop clipboard; always show long-pressable image modal
+  // 2. Touch devices where navigator.share is blocked (e.g. WeChat WebView)
   if (mobile) {
     showMobileImageLightbox(dataUrl, data.lang);
     if (navigator.clipboard?.writeText) {

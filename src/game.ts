@@ -22,7 +22,11 @@ import {
   getTodayUtcDateString,
   hashStringToSeed,
 } from './core/rng';
-import { shareOrCopyRunCard } from './core/shareCard';
+import {
+  type RunShareData,
+  prepareRunCard,
+  shareOrCopyRunCard,
+} from './core/shareCard';
 import {
   type PlayerRecords,
   loadRecords,
@@ -1033,35 +1037,39 @@ export class VectorSlashGame {
     return { grade: 'D', color: '#94A3B8' };
   }
 
+  private buildRunShareData(): RunShareData {
+    const evalResult = this.computeRunGrade();
+    const buildLabels: string[] = [];
+
+    for (const [id, count] of this.ownedUpgrades.entries()) {
+      const def = UPGRADE_POOL.find((u) => u.id === id);
+      if (!def) continue;
+      const label = this.lang === 'zh' ? def.nameZh : def.name;
+      buildLabels.push(count > 1 ? `${label} x${count}` : label);
+    }
+
+    return {
+      score: this.score,
+      wave: this.director.wave,
+      maxCombo: this.maxCombo,
+      kills: this.totalRunKills,
+      grade: evalResult.grade,
+      gradeColor: evalResult.color,
+      isDailyMode: this.isDailyMode,
+      todayUtc: this.todayUtc,
+      callsign: this.callsign,
+      lang: this.lang,
+      buildLabels,
+    };
+  }
+
   private async handleShareRun(): Promise<void> {
     if (this.isSharing) return;
     this.isSharing = true;
 
     try {
       const t = I18N[this.lang];
-      const evalResult = this.computeRunGrade();
-      const buildLabels: string[] = [];
-
-      for (const [id, count] of this.ownedUpgrades.entries()) {
-        const def = UPGRADE_POOL.find((u) => u.id === id);
-        if (!def) continue;
-        const label = this.lang === 'zh' ? def.nameZh : def.name;
-        buildLabels.push(count > 1 ? `${label} x${count}` : label);
-      }
-
-      const outcome = await shareOrCopyRunCard({
-        score: this.score,
-        wave: this.director.wave,
-        maxCombo: this.maxCombo,
-        kills: this.totalRunKills,
-        grade: evalResult.grade,
-        gradeColor: evalResult.color,
-        isDailyMode: this.isDailyMode,
-        todayUtc: this.todayUtc,
-        callsign: this.callsign,
-        lang: this.lang,
-        buildLabels,
-      });
+      const outcome = await shareOrCopyRunCard(this.buildRunShareData());
 
       if (this.shareResetTimer !== null) {
         window.clearTimeout(this.shareResetTimer);
@@ -1410,6 +1418,7 @@ export class VectorSlashGame {
     this.finalScoreEl.textContent = formatCompactScore(this.score, 100_000_000);
     this.finalScoreEl.title = formatExactScore(this.score);
     this.finalWaveEl.textContent = String(this.director.wave);
+    prepareRunCard(this.buildRunShareData());
     this.finalComboEl.textContent = `x${this.maxCombo}`;
     this.finalKillsEl.textContent = String(this.totalRunKills);
     const t = I18N[this.lang];
