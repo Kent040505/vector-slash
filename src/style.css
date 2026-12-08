@@ -1000,3 +1000,105 @@ body {
     display: none;
   }
 }
+/* XP Progress Bar & Boss Health HUD */
+.xp-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.xp-level-tag {
+  font-size: 10px;
+  font-weight: 900;
+  color: var(--emerald);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.xp-level-tag.ready {
+  color: var(--amber);
+  text-shadow: 0 0 8px rgba(255, 184, 0, 0.7);
+}
+
+.xp-track {
+  flex: 1;
+  height: 5px;
+  background: #0d1620;
+  border: 1px solid #1b2c38;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.xp-fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #059669, #34d399);
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.55);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 0.12s ease-out;
+}
+
+.xp-fill.ready {
+  background: linear-gradient(90deg, #f59e0b, #fde047);
+  box-shadow: 0 0 10px rgba(255, 184, 0, 0.75);
+}
+
+.xp-num-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.boss-hud {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(78%, 420px);
+  background: rgba(9, 13, 22, 0.88);
+  border: 1px solid rgba(255, 42, 84, 0.65);
+  border-radius: 6px;
+  padding: 6px 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65), 0 0 16px rgba(255, 42, 84, 0.2);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.boss-hud-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  margin-bottom: 4px;
+}
+
+.boss-name {
+  color: #fecdd3;
+}
+
+.boss-hp-text {
+  color: var(--amber);
+  font-variant-numeric: tabular-nums;
+}
+
+.boss-hp-track {
+  width: 100%;
+  height: 6px;
+  background: #1a0b12;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.boss-hp-fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #e11d48, #ff2a54, #ffb800);
+  transform-origin: left center;
+  transition: transform 0.12s ease-out;
+}

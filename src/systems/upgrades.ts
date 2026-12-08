@@ -11,6 +11,7 @@ export interface UpgradeDef {
   descZh: string;
   rarity: UpgradeRarity;
   maxStacks: number;
+  isRepeatableOverclock?: boolean;
 }
 
 export interface PlayerBuildStats {
@@ -67,8 +68,8 @@ export const UPGRADE_POOL: readonly UpgradeDef[] = [
     id: 'RAIL_LANCE',
     name: 'RAIL-LANCE BEAM',
     nameZh: '贯穿光矛',
-    desc: 'Widen slash hitbox by +65%, pierce straight through Aegis shields for instant kills, and leave a lingering laser beam along your dash.',
-    descZh: '斩击判定宽度提升 65%，无视神盾正面防御直接贯穿秒杀，并在冲刺路径留下持续灼烧的激光轨道。',
+    desc: 'Widen slash hitbox by +65%, pierce straight through Aegis/Boss armor for 2x Boss damage, and leave a lingering laser trail.',
+    descZh: '斩击判定宽度提升 65%，无视护盾防御并造成 2 倍首领伤害，同时在冲刺路径留下持续激光轨道。',
     rarity: 'OVERCLOCK',
     maxStacks: 1,
   },
@@ -116,6 +117,39 @@ export const UPGRADE_POOL: readonly UpgradeDef[] = [
     descZh: '获得 1 层可充能脉冲护盾（每 2 波自动充能）。受击抵挡致命伤害时释放 260px 电磁爆炸并恢复 50% 专注值。',
     rarity: 'COMMON',
     maxStacks: 2,
+  },
+];
+
+export const OVERCLOCK_FALLBACK_POOL: readonly UpgradeDef[] = [
+  {
+    id: 'OC_SCORE_SURGE',
+    name: 'OVERCLOCK BOUNTY',
+    nameZh: '超频赏金协议',
+    desc: 'All core skills maxed! Gain +4,500 Score immediately and restore 100% Focus.',
+    descZh: '核心技能已全满！立即获得 +4,500 得分并完全恢复专注能量。',
+    rarity: 'OVERCLOCK',
+    maxStacks: 99,
+    isRepeatableOverclock: true,
+  },
+  {
+    id: 'OC_EMERGENCY_SHIELD',
+    name: 'CAPACITOR OVERCHARGE',
+    nameZh: '应急护盾充能',
+    desc: 'Gain +1 Emergency Plasma Shield charge (up to 3 max) and +2,000 Score.',
+    descZh: '获得 +1 层应急等离子护盾（最高 3 层）并奖励 +2,000 得分。',
+    rarity: 'OVERCLOCK',
+    maxStacks: 99,
+    isRepeatableOverclock: true,
+  },
+  {
+    id: 'OC_CHRONO_NOVA',
+    name: 'SINGULARITY PULSE',
+    nameZh: '全屏时停脉冲',
+    desc: 'Freeze all enemies for 2.2s, unleash a 260px shockwave, and gain +2,500 Score.',
+    descZh: '冻结全屏敌人 2.2 秒，释放 260px 冲击波，并获得 +2,500 得分。',
+    rarity: 'OVERCLOCK',
+    maxStacks: 99,
+    isRepeatableOverclock: true,
   },
 ];
 
@@ -178,6 +212,9 @@ export function rollUpgradeChoices(
   const available = UPGRADE_POOL.filter(
     (u) => (ownedUpgrades.get(u.id) ?? 0) < u.maxStacks
   );
+  if (available.length === 0) {
+    return [...OVERCLOCK_FALLBACK_POOL];
+  }
   if (available.length <= count) {
     return [...available];
   }

@@ -99,6 +99,13 @@ export interface TranslationPack {
   shieldBreakPopup: string;
   chronoFreezePopup: string;
   streakPopup: (kills: number) => string;
+  lvlPrefix: string;
+  xpReady: string;
+  levelUpPopup: (lvl: number) => string;
+  bossIncomingPopup: string;
+  bossPhase2Popup: string;
+  bossPlateBreakPopup: string;
+  bossNames: Record<number, string>;
   states: Record<string, string>;
 }
 
@@ -196,6 +203,17 @@ export const I18N: Record<Lang, TranslationPack> = {
           : k === 3
             ? 'TRIPLE SLASH!'
             : 'DOUBLE SLASH!',
+    lvlPrefix: 'LVL',
+    xpReady: 'LEVEL UP READY!',
+    levelUpPopup: (lvl) => `LEVEL ${lvl} UP!`,
+    bossIncomingPopup: 'WARNING: BOSS DETECTED',
+    bossPhase2Popup: 'BOSS OVERDRIVE!',
+    bossPlateBreakPopup: 'ARMOR PLATE SHATTERED!',
+    bossNames: {
+      1: 'WARDEN CORE',
+      2: 'PRISM OVERLORD',
+      3: 'OMEGA NEXUS',
+    },
     states: {
       TITLE: 'TITLE',
       IDLE: 'READY',
@@ -299,6 +317,17 @@ export const I18N: Record<Lang, TranslationPack> = {
           : k === 3
             ? '三连斩！'
             : '双连斩！',
+    lvlPrefix: '等级',
+    xpReady: '升级已就绪！',
+    levelUpPopup: (lvl) => `升级！等级 ${lvl}`,
+    bossIncomingPopup: '警告：首领实体降临',
+    bossPhase2Popup: '首领进入暴走阶段！',
+    bossPlateBreakPopup: '首领装甲板击碎！',
+    bossNames: {
+      1: '哨戒核心',
+      2: '棱镜霸主',
+      3: '欧米茄中枢',
+    },
     states: {
       TITLE: '待命',
       IDLE: '就绪',

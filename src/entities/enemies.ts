@@ -14,7 +14,8 @@ export type EnemyType =
   | 'SNIPER'
   | 'SPLITTER'
   | 'MINI_DRIFTER'
-  | 'ANCHOR';
+  | 'ANCHOR'
+  | 'BOSS';
 
 export interface EnemyEntity extends TargetCircle {
   type: EnemyType;
@@ -23,12 +24,21 @@ export interface EnemyEntity extends TargetCircle {
   facingAngle: number;
   vel: Vec2;
   points: number;
+  xpValue: number;
+  hp: number;
+  maxHp: number;
   spawnGrace: number;
 
-  // Sniper state
+  // Sniper & Boss laser state
   sniperPhase: 'MOVE' | 'AIMING' | 'FIRING';
   sniperTimer: number;
   laserTargetEnd: Vec2 | null;
+  bossLaserEnds: Vec2[];
+
+  // Boss multi-phase mechanics
+  bossTier: number;
+  bossShieldAngles: number[];
+  bossPhase2Triggered: boolean;
 
   // Anchor pulse animation
   pulsePhase: number;
@@ -40,9 +50,11 @@ export interface SpawnTelegraph {
   pos: Vec2;
   timer: number;
   duration: number;
+  bossTier?: number;
 }
 
 export const ANCHOR_AURA_RADIUS = 165;
+export const BOSS_PLATE_HALF_ARC = 0.42;
 const SNIPER_AIM_DURATION = 1.4;
 const SNIPER_LOCK_FREEZE_AT = 0.42;
 const SNIPER_FIRE_DURATION = 0.16;
@@ -51,6 +63,13 @@ let nextEntityId = 1;
 
 export function resetEntityIds(): void {
   nextEntityId = 1;
+}
+
+function normalizeAngleDiff(a: number, b: number): number {
+  let diff = a - b;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return diff;
 }
 
 export function isBlockedByAegisShield(
@@ -64,23 +83,63 @@ export function isBlockedByAegisShield(
   return dot < -0.2;
 }
 
+export function findBlockingBossPlate(
+  enemy: EnemyEntity,
+  dashDir: Vec2
+): number {
+  if (enemy.type !== 'BOSS' || enemy.bossShieldAngles.length === 0) return -1;
+  const hitNormalAngle = Math.atan2(-dashDir.y, -dashDir.x);
+  for (let i = 0; i < enemy.bossShieldAngles.length; i++) {
+    const plateAngle = enemy.bossShieldAngles[i];
+    if (Math.abs(normalizeAngleDiff(hitNormalAngle, plateAngle)) <= BOSS_PLATE_HALF_ARC) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 export function createEnemy(
   type: EnemyType,
   pos: Vec2,
   playerPos: Vec2,
   initialVel: Vec2 = { x: 0, y: 0 },
-  spawnGrace = 0
+  spawnGrace = 0,
+  bossTier = 1
 ): EnemyEntity {
   const angleToPlayer = Math.atan2(playerPos.y - pos.y, playerPos.x - pos.x);
 
-  const specs: Record<EnemyType, { radius: number; points: number }> = {
-    DRIFTER: { radius: 18, points: 100 },
-    MINI_DRIFTER: { radius: 12, points: 60 },
-    AEGIS: { radius: 22, points: 200 },
-    SNIPER: { radius: 19, points: 220 },
-    SPLITTER: { radius: 24, points: 250 },
-    ANCHOR: { radius: 21, points: 280 },
+  const specs: Record<
+    EnemyType,
+    { radius: number; points: number; xpValue: number }
+  > = {
+    DRIFTER: { radius: 18, points: 100, xpValue: 12 },
+    MINI_DRIFTER: { radius: 12, points: 60, xpValue: 8 },
+    AEGIS: { radius: 22, points: 200, xpValue: 22 },
+    SNIPER: { radius: 19, points: 220, xpValue: 24 },
+    SPLITTER: { radius: 24, points: 250, xpValue: 24 },
+    ANCHOR: { radius: 21, points: 280, xpValue: 28 },
+    BOSS: {
+      radius: 44,
+      points: 1500 * bossTier,
+      xpValue: bossTier === 1 ? 110 : bossTier === 2 ? 175 : 250,
+    },
   };
+
+  const bossMaxHp =
+    type === 'BOSS'
+      ? bossTier === 1
+        ? 6
+        : bossTier === 2
+          ? 10
+          : 14 + (bossTier - 3) * 4
+      : 1;
+
+  const plateCount =
+    type === 'BOSS' ? Math.min(4, 1 + bossTier) : 0;
+  const bossShieldAngles = Array.from(
+    { length: plateCount },
+    (_, idx) => (Math.PI * 2 * idx) / plateCount
+  );
 
   const entity: EnemyEntity = {
     id: nextEntityId++,
@@ -88,20 +147,30 @@ export function createEnemy(
     pos: { ...pos },
     radius: specs[type].radius,
     points: specs[type].points,
+    xpValue: specs[type].xpValue,
+    hp: bossMaxHp,
+    maxHp: bossMaxHp,
     alive: true,
     shieldActive: type === 'AEGIS',
     facingAngle: angleToPlayer,
     vel: { ...initialVel },
     spawnGrace,
     sniperPhase: 'MOVE',
-    sniperTimer: 1.35,
+    sniperTimer: type === 'BOSS' ? 1.8 : 1.35,
     laserTargetEnd: null,
+    bossLaserEnds: [],
+    bossTier,
+    bossShieldAngles,
+    bossPhase2Triggered: false,
     pulsePhase: 0,
   };
 
   if (type === 'AEGIS') {
     entity.isBlocked = (incomingDir: Vec2) =>
       isBlockedByAegisShield(entity, incomingDir);
+  } else if (type === 'BOSS') {
+    entity.isBlocked = (incomingDir: Vec2) =>
+      findBlockingBossPlate(entity, incomingDir) !== -1;
   }
 
   return entity;
@@ -135,6 +204,25 @@ export function spawnSplitterChildren(
 export interface EnemyUpdateResult {
   playerHitByHazard: boolean;
   anchorJamActive: boolean;
+}
+
+function buildBossLaserFan(
+  origin: Vec2,
+  centerAngle: number,
+  tier: number,
+  bounds: ArenaBounds
+): Vec2[] {
+  const spreadOffsets =
+    tier === 1
+      ? [-0.36, 0.36]
+      : tier === 2
+        ? [-0.46, 0, 0.46]
+        : [-0.6, -0.2, 0.2, 0.6];
+
+  return spreadOffsets.map((offset) => {
+    const a = centerAngle + offset;
+    return rayArenaExit(origin, { x: Math.cos(a), y: Math.sin(a) }, bounds);
+  });
 }
 
 export function updateEnemies(
@@ -184,16 +272,12 @@ export function updateEnemies(
       }
 
       case 'AEGIS': {
-        // Freeze shield rotation while player is dashing so bank shots stay true
         if (!playerIsDashing && e.spawnGrace <= 0) {
-          let diff = targetAngle - e.facingAngle;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
+          const diff = normalizeAngleDiff(targetAngle, e.facingAngle);
           const maxTurn = 1.25 * simDt;
           e.facingAngle += Math.max(-maxTurn, Math.min(maxTurn, diff));
         }
 
-        // Advance faster once shield is broken, or recoil smoothly during stagger
         if (e.spawnGrace <= 0) {
           const speed = e.shieldActive ? 68 : 105;
           e.pos.x += Math.cos(e.facingAngle) * speed * simDt;
@@ -269,6 +353,69 @@ export function updateEnemies(
         }
         break;
       }
+
+      case 'BOSS': {
+        // Freeze plate rotation while player is dashing so bank shots stay deterministic
+        if (!playerIsDashing) {
+          const spinRate = (e.bossPhase2Triggered ? 1.25 : 0.85) * simDt;
+          for (let p = 0; p < e.bossShieldAngles.length; p++) {
+            e.bossShieldAngles[p] += spinRate;
+          }
+        }
+
+        if (e.bossTier >= 3 && distToPlayer <= 135) {
+          anchorJamActive = true;
+        }
+
+        e.sniperTimer -= simDt;
+        if (e.sniperPhase === 'MOVE') {
+          e.facingAngle = targetAngle;
+          const speed = e.bossPhase2Triggered ? 68 : 46;
+          e.pos.x += dirX * speed * simDt;
+          e.pos.y += dirY * speed * simDt;
+
+          if (e.sniperTimer <= 0) {
+            e.sniperPhase = 'AIMING';
+            e.sniperTimer = 1.5;
+            e.bossLaserEnds = buildBossLaserFan(
+              e.pos,
+              targetAngle,
+              e.bossTier,
+              bounds
+            );
+          }
+        } else if (e.sniperPhase === 'AIMING') {
+          if (e.sniperTimer > 0.48) {
+            e.facingAngle = targetAngle;
+            e.bossLaserEnds = buildBossLaserFan(
+              e.pos,
+              targetAngle,
+              e.bossTier,
+              bounds
+            );
+          }
+          if (e.sniperTimer <= 0) {
+            e.sniperPhase = 'FIRING';
+            e.sniperTimer = 0.2;
+          }
+        } else if (e.sniperPhase === 'FIRING') {
+          if (!playerIsDashing) {
+            for (const endPt of e.bossLaserEnds) {
+              const beamDist = distancePointToSegment(playerPos, e.pos, endPt);
+              if (beamDist <= playerRadius + 5) {
+                playerHitByHazard = true;
+                break;
+              }
+            }
+          }
+          if (e.sniperTimer <= 0) {
+            e.sniperPhase = 'MOVE';
+            e.sniperTimer = e.bossPhase2Triggered ? 1.45 : 2.05;
+            e.bossLaserEnds = [];
+          }
+        }
+        break;
+      }
     }
 
     for (let j = i + 1; j < enemies.length; j++) {
@@ -282,15 +429,18 @@ export function updateEnemies(
         const push = ((minSep - d) / minSep) * 140 * simDt;
         const nx = sx / d;
         const ny = sy / d;
-        e.pos.x += nx * push;
-        e.pos.y += ny * push;
-        other.pos.x -= nx * push;
-        other.pos.y -= ny * push;
+        const eWeight = e.type === 'BOSS' ? 0.15 : 1;
+        const oWeight = other.type === 'BOSS' ? 0.15 : 1;
+        e.pos.x += nx * push * eWeight;
+        e.pos.y += ny * push * eWeight;
+        other.pos.x -= nx * push * oWeight;
+        other.pos.y -= ny * push * oWeight;
       }
     }
 
-    e.pos.x = Math.max(bounds.minX, Math.min(bounds.maxX, e.pos.x));
-    e.pos.y = Math.max(bounds.minY, Math.min(bounds.maxY, e.pos.y));
+    const edgePad = e.type === 'BOSS' ? 32 : 0;
+    e.pos.x = Math.max(bounds.minX + edgePad, Math.min(bounds.maxX - edgePad, e.pos.x));
+    e.pos.y = Math.max(bounds.minY + edgePad, Math.min(bounds.maxY - edgePad, e.pos.y));
 
     if (
       !playerIsDashing &&
@@ -310,19 +460,22 @@ export function renderSpawnTelegraphs(
 ): void {
   for (const t of telegraphs) {
     const progress = 1 - Math.max(0, t.timer / t.duration);
-    const outerRadius = 26;
+    const outerRadius = t.type === 'BOSS' ? 54 : 26;
 
     ctx.save();
     ctx.translate(t.pos.x, t.pos.y);
 
-    ctx.strokeStyle = 'rgba(255, 42, 84, 0.35)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle =
+      t.type === 'BOSS'
+        ? 'rgba(255, 184, 0, 0.5)'
+        : 'rgba(255, 42, 84, 0.35)';
+    ctx.lineWidth = t.type === 'BOSS' ? 2.5 : 1.5;
     ctx.beginPath();
     ctx.arc(0, 0, outerRadius, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = '#FF2A54';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = t.type === 'BOSS' ? '#FFB800' : '#FF2A54';
+    ctx.lineWidth = t.type === 'BOSS' ? 3 : 2;
     ctx.beginPath();
     ctx.arc(0, 0, outerRadius * (1.35 - progress * 0.85), 0, Math.PI * 2);
     ctx.stroke();
@@ -340,11 +493,12 @@ export function renderEnemies(
   blockedIds: readonly number[],
   sprites: GlowSpriteCache
 ): void {
-  // Pass 1: Auras & Sniper sightlines
+  // Pass 1: Auras & Sniper / Boss sightlines
   for (const e of enemies) {
     if (!e.alive) continue;
 
-    if (e.type === 'ANCHOR') {
+    if (e.type === 'ANCHOR' || (e.type === 'BOSS' && e.bossTier >= 3)) {
+      const auraRadius = e.type === 'BOSS' ? 135 : ANCHOR_AURA_RADIUS;
       const pulse = 0.14 + Math.sin(e.pulsePhase) * 0.04;
       ctx.save();
       ctx.fillStyle = `rgba(255, 255, 255, ${pulse * 0.35})`;
@@ -352,7 +506,7 @@ export function renderEnemies(
       ctx.lineWidth = 1.5;
       ctx.setLineDash([8, 6]);
       ctx.beginPath();
-      ctx.arc(e.pos.x, e.pos.y, ANCHOR_AURA_RADIUS, 0, Math.PI * 2);
+      ctx.arc(e.pos.x, e.pos.y, auraRadius, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
@@ -388,9 +542,42 @@ export function renderEnemies(
       }
       ctx.restore();
     }
+
+    if (e.type === 'BOSS' && e.bossLaserEnds.length > 0) {
+      ctx.save();
+      for (const endPt of e.bossLaserEnds) {
+        if (e.sniperPhase === 'AIMING') {
+          const locked = e.sniperTimer <= 0.48;
+          ctx.strokeStyle = locked
+            ? 'rgba(255, 42, 84, 0.9)'
+            : 'rgba(255, 184, 0, 0.48)';
+          ctx.lineWidth = locked ? 2.4 : 1.5;
+          if (!locked) ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.moveTo(e.pos.x, e.pos.y);
+          ctx.lineTo(endPt.x, endPt.y);
+          ctx.stroke();
+        } else if (e.sniperPhase === 'FIRING') {
+          ctx.strokeStyle = '#FF2A54';
+          ctx.lineWidth = 12;
+          ctx.beginPath();
+          ctx.moveTo(e.pos.x, e.pos.y);
+          ctx.lineTo(endPt.x, endPt.y);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(e.pos.x, e.pos.y);
+          ctx.lineTo(endPt.x, endPt.y);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
   }
 
-  // Pass 2: Pre-cached Neon Enemy Sprites & Lock Rings
+  // Pass 2: Pre-cached Neon Enemy Sprites, Boss Geometry & Lock Rings
   for (const e of enemies) {
     if (!e.alive) continue;
     const isLocked = lockedIds.includes(e.id);
@@ -475,6 +662,57 @@ export function renderEnemies(
           alpha
         );
         break;
+
+      case 'BOSS': {
+        ctx.save();
+        ctx.translate(e.pos.x, e.pos.y);
+        ctx.globalAlpha = alpha;
+
+        // Outer crimson core octagon
+        ctx.fillStyle = '#180912';
+        ctx.strokeStyle = e.bossPhase2Triggered ? '#FFB800' : '#FF2A54';
+        ctx.shadowColor = e.bossPhase2Triggered ? '#FFB800' : '#FF2A54';
+        ctx.shadowBlur = 18;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (Math.PI * 2 * k) / 8 + e.pulsePhase * 0.12;
+          const r = e.radius;
+          if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner pulsing reactor ring
+        const innerR = 16 + Math.sin(e.pulsePhase * 1.4) * 3;
+        ctx.strokeStyle = '#00F0FF';
+        ctx.shadowColor = '#00F0FF';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, innerR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Rotating Aegis Armor Plates
+        ctx.strokeStyle = '#FFB800';
+        ctx.shadowColor = '#FFB800';
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        for (const plateAngle of e.bossShieldAngles) {
+          ctx.beginPath();
+          ctx.arc(
+            0,
+            0,
+            e.radius + 11,
+            plateAngle - BOSS_PLATE_HALF_ARC,
+            plateAngle + BOSS_PLATE_HALF_ARC
+          );
+          ctx.stroke();
+        }
+        ctx.restore();
+        break;
+      }
     }
 
     if (isBlocked || isLocked) {
@@ -485,13 +723,13 @@ export function renderEnemies(
         ctx.lineWidth = 2;
         ctx.setLineDash([5, 4]);
         ctx.beginPath();
-        ctx.arc(0, 0, e.radius + 9, 0, Math.PI * 2);
+        ctx.arc(0, 0, e.radius + 15, 0, Math.PI * 2);
         ctx.stroke();
       } else if (isLocked) {
         ctx.strokeStyle = '#FFB800';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.arc(0, 0, e.radius + 7, 0, Math.PI * 2);
+        ctx.arc(0, 0, e.radius + 12, 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.restore();

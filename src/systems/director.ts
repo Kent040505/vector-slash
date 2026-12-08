@@ -29,8 +29,29 @@ export class WaveDirector {
     return this.telegraphs;
   }
 
+  public isBossWave(waveNumber = this.wave): boolean {
+    return waveNumber > 0 && waveNumber % 5 === 0;
+  }
+
   public startWave(waveNumber: number, _rng: SeededRNG): void {
     this.wave = waveNumber;
+    this.telegraphs = [];
+
+    if (this.isBossWave(waveNumber)) {
+      const bossTier = Math.floor(waveNumber / 5);
+      this.telegraphs.push({
+        id: this.nextTelegraphId++,
+        type: 'BOSS',
+        pos: { x: 450, y: 210 },
+        timer: 1.15,
+        duration: 1.15,
+        bossTier,
+      });
+      this.remainingBudget = 4 + bossTier * 4;
+      this.spawnCooldown = 2.4;
+      return;
+    }
+
     this.remainingBudget =
       10 + 4 * waveNumber + Math.floor(0.35 * waveNumber * waveNumber);
     this.spawnCooldown = 0.15;
@@ -47,7 +68,20 @@ export class WaveDirector {
       const t = this.telegraphs[i];
       t.timer -= simDt;
       if (t.timer <= 0) {
-        enemies.push(createEnemy(t.type, t.pos, playerPos));
+        const spawnPos =
+          t.type === 'BOSS' && Math.hypot(t.pos.x - playerPos.x, t.pos.y - playerPos.y) < 160
+            ? { x: 450, y: playerPos.y < 450 ? 690 : 210 }
+            : t.pos;
+        enemies.push(
+          createEnemy(
+            t.type,
+            spawnPos,
+            playerPos,
+            { x: 0, y: 0 },
+            t.type === 'BOSS' ? 0.35 : 0,
+            t.bossTier ?? 1
+          )
+        );
         this.telegraphs.splice(i, 1);
       }
     }

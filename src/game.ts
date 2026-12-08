@@ -28,6 +28,7 @@ import {
 } from './core/storage';
 import {
   type EnemyEntity,
+  findBlockingBossPlate,
   isBlockedByAegisShield,
   renderEnemies,
   renderSpawnTelegraphs,
@@ -144,6 +145,16 @@ interface AttractVector {
   color: string;
 }
 
+interface XpOrb {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  value: number;
+  age: number;
+  autoVacuum: boolean;
+}
+
 const LOGICAL_SIZE = 900;
 const ARENA_MARGIN = 36;
 const PLAYER_HURT_RADIUS = 16;
@@ -152,6 +163,14 @@ const BUFFER_WINDOW_SEC = 0.16;
 const AIM_SMOOTHING_RATE = 32;
 const MAGNETISM_PADDING_PX = 8;
 const SLINGSHOT_DEADZONE_PX = 16;
+const XP_MAGNET_IDLE_RADIUS = 145;
+const XP_MAGNET_DASH_RADIUS = 265;
+const XP_PICKUP_RADIUS = 24;
+
+export function xpRequiredForLevel(level: number): number {
+  const n = Math.max(1, level) - 1;
+  return 55 + n * 30 + Math.floor(Math.pow(n, 1.65) * 8);
+}
 
 export class VectorSlashGame {
   private readonly canvas: HTMLCanvasElement;
@@ -169,7 +188,7 @@ export class VectorSlashGame {
   private readonly audio = new SynthAudioEngine();
   private readonly sprites = new GlowSpriteCache();
 
- // Seed, Language, Leaderboard & Persistence
+  // Seed, Language, Leaderboard & Persistence
   private lang: Lang = loadSavedLang();
   private callsign: string = loadCallsign();
   private leaderboardTab: LeaderboardMode = 'DAILY';
@@ -180,7 +199,7 @@ export class VectorSlashGame {
   private rng = new SeededRNG(Date.now());
   private records: PlayerRecords = loadRecords(this.todayUtc);
 
-  // Roguelite build state
+  // Roguelite build & XP level state
   private ownedUpgrades = new Map<string, number>();
   private build: PlayerBuildStats = computeBuildStats(this.ownedUpgrades);
   private currentDraftChoices: UpgradeDef[] = [];
@@ -188,14 +207,20 @@ export class VectorSlashGame {
   private hitInvulnTimer = 0;
   private dashGraceTimer = 0;
 
-// Player state
+  private playerLevel = 1;
+  private currentXp = 0;
+  private pendingLevelUps = 0;
+  private xpOrbs: XpOrb[] = [];
+  private waveClearVacuumActive = false;
+
+  // Player state
   private state: PlayerState = 'TITLE';
   private pausedFromState: 'IDLE' | 'RECOVERING' | null = null;
   private playerPos: Vec2 = { x: LOGICAL_SIZE / 2, y: LOGICAL_SIZE / 2 };
   private facingDir: Vec2 = { x: 0, y: -1 };
   private glideVel: Vec2 = { x: 0, y: 0 };
 
- // Aiming, magnetism & bottom slingshot pad
+  // Aiming, magnetism & bottom slingshot pad
   private targetAimDir: Vec2 | null = null;
   private smoothedAimDir: Vec2 | null = null;
   private effectiveAimDir: Vec2 | null = null;
@@ -226,7 +251,7 @@ export class VectorSlashGame {
   private waveBannerTimer = 0;
   private dangerProximity = 0;
 
- // Active skill timers & world FX
+  // Active skill timers & world FX
   private orbitalAngle = 0;
   private chronoFreezeTimer = 0;
   private enemies: EnemyEntity[] = [];
@@ -252,6 +277,13 @@ export class VectorSlashGame {
   private readonly comboEl = document.getElementById('combo-label')!;
   private readonly stateEl = document.getElementById('state-label')!;
   private readonly focusEl = document.getElementById('focus-fill')!;
+  private readonly levelLabelEl = document.getElementById('level-label')!;
+  private readonly xpFillEl = document.getElementById('xp-fill')!;
+  private readonly xpTextEl = document.getElementById('xp-text')!;
+  private readonly bossHudEl = document.getElementById('boss-hud')!;
+  private readonly bossNameLblEl = document.getElementById('boss-name-lbl')!;
+  private readonly bossHpLblEl = document.getElementById('boss-hp-lbl')!;
+  private readonly bossHpFillEl = document.getElementById('boss-hp-fill')!;
   private readonly langBtnEl = document.getElementById('lang-btn')!;
   private readonly muteBtnEl = document.getElementById('mute-btn')!;
   private readonly seedModeBtnEl = document.getElementById('seed-mode-btn')!;
@@ -503,7 +535,7 @@ export class VectorSlashGame {
       }
     });
 
-   this.loop = new DualClockLoop(
+    this.loop = new DualClockLoop(
       (simDt) => this.fixedUpdate(simDt),
       (realDt) => this.visualUpdate(realDt),
       () => this.render()
@@ -516,7 +548,7 @@ export class VectorSlashGame {
     this.loop.start();
   }
 
- private handleResize(): void {
+  private handleResize(): void {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.canvas.width = LOGICAL_SIZE * dpr;
     this.canvas.height = LOGICAL_SIZE * dpr;
@@ -530,7 +562,7 @@ export class VectorSlashGame {
     this.slingshotCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-private toggleLanguage(): void {
+  private toggleLanguage(): void {
     this.lang = this.lang === 'en' ? 'zh' : 'en';
     saveLang(this.lang);
     this.applyStaticTranslations();
@@ -703,12 +735,12 @@ private toggleLanguage(): void {
           .join(' ');
 
         return `<tr class="${rowClass}">
-       <td>#${rankNum}</td>
-       <td>${this.escapeHtml(row.player_name)}</td>
-       <td>${row.score.toLocaleString()}</td>
-       <td>${row.wave}</td>
-       <td>x${row.max_combo}</td>
-     </tr>`;
+          <td>#${rankNum}</td>
+          <td>${this.escapeHtml(row.player_name)}</td>
+          <td>${row.score.toLocaleString()}</td>
+          <td>${row.wave}</td>
+          <td>x${row.max_combo}</td>
+        </tr>`;
       })
       .join('');
   }
@@ -817,10 +849,9 @@ private toggleLanguage(): void {
       return;
     }
 
-    // Cancel active aiming/dash state so resuming never triggers a phantom dash
     this.pausedFromState =
       this.state === 'RECOVERING' ? 'RECOVERING' : 'IDLE';
- this.input.forceClear();
+    this.input.forceClear();
     this.clearSlingshotState();
     this.targetAimDir = null;
     this.smoothedAimDir = null;
@@ -846,7 +877,7 @@ private toggleLanguage(): void {
     this.audio.setPaused(false);
   }
 
-private syncPauseOverlay(): void {
+  private syncPauseOverlay(): void {
     const t = I18N[this.lang];
     this.pauseWaveEl.textContent = String(this.director.wave);
     this.pauseScoreEl.textContent = this.score.toLocaleString();
@@ -857,7 +888,7 @@ private syncPauseOverlay(): void {
   }
 
   private resetRun(autoStart = false): void {
-  this.input.forceClear();
+    this.input.forceClear();
     this.clearSlingshotState();
     resetEntityIds();
 
@@ -876,6 +907,12 @@ private syncPauseOverlay(): void {
     this.hitInvulnTimer = 0;
     this.dashGraceTimer = 0;
     this.pausedFromState = null;
+
+    this.playerLevel = 1;
+    this.currentXp = 0;
+    this.pendingLevelUps = 0;
+    this.xpOrbs = [];
+    this.waveClearVacuumActive = false;
 
     this.state = autoStart ? 'IDLE' : 'TITLE';
     this.loop.timeScale = 1.0;
@@ -899,7 +936,7 @@ private syncPauseOverlay(): void {
     this.waveBannerTimer = 0;
     this.dangerProximity = 0;
 
-  this.orbitalAngle = 0;
+    this.orbitalAngle = 0;
     this.chronoFreezeTimer = 0;
     this.enemies = [];
     this.trail = [];
@@ -932,6 +969,7 @@ private syncPauseOverlay(): void {
     this.syncSeedButton();
     this.syncBuildPills();
     this.director.reset(this.rng);
+    this.syncHud();
   }
 
   private initAttractVectors(): void {
@@ -995,17 +1033,98 @@ private syncPauseOverlay(): void {
     }
   }
 
-  private openDraftOverlay(): void {
-    const t = I18N[this.lang];
-    this.spawnFloatingText(
-      this.playerPos,
-      t.waveClearPopup(this.director.wave),
-      '#00F0FF',
-      30
-    );
+  private spawnXpOrbs(origin: Vec2, totalXp: number): void {
+    if (totalXp <= 0) return;
+    const orbCount = totalXp >= 100 ? 8 : totalXp >= 30 ? 3 : totalXp >= 20 ? 2 : 1;
+    const baseVal = Math.floor(totalXp / orbCount);
+    const remainder = totalXp % orbCount;
+
+    for (let i = 0; i < orbCount; i++) {
+      const angle = (Math.PI * 2 * i) / orbCount + Math.random() * 0.8;
+      const speed = 75 + Math.random() * 110;
+      this.xpOrbs.push({
+        x: origin.x,
+        y: origin.y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        value: baseVal + (i < remainder ? 1 : 0),
+        age: 0,
+        autoVacuum: false,
+      });
+    }
+  }
+
+  private updateXpOrbs(simDt: number): void {
+    if (this.xpOrbs.length === 0) return;
+
+    const magnetRadius =
+      this.state === 'DASHING' ? XP_MAGNET_DASH_RADIUS : XP_MAGNET_IDLE_RADIUS;
+
+    for (let i = this.xpOrbs.length - 1; i >= 0; i--) {
+      const orb = this.xpOrbs[i];
+      orb.age += simDt;
+
+      const dx = this.playerPos.x - orb.x;
+      const dy = this.playerPos.y - orb.y;
+      const dist = Math.hypot(dx, dy) || 1;
+
+      if (orb.autoVacuum || (orb.age >= 0.14 && dist <= magnetRadius)) {
+        const pullSpeed = orb.autoVacuum
+          ? 980
+          : 540 + (1 - Math.min(1, dist / magnetRadius)) * 380;
+        orb.vx = (dx / dist) * pullSpeed;
+        orb.vy = (dy / dist) * pullSpeed;
+      } else {
+        const friction = Math.pow(0.015, simDt);
+        orb.vx *= friction;
+        orb.vy *= friction;
+      }
+
+      orb.x = Math.max(
+        this.bounds.minX,
+        Math.min(this.bounds.maxX, orb.x + orb.vx * simDt)
+      );
+      orb.y = Math.max(
+        this.bounds.minY,
+        Math.min(this.bounds.maxY, orb.y + orb.vy * simDt)
+      );
+
+      if (dist <= XP_PICKUP_RADIUS) {
+        this.grantXp(orb.value);
+        this.xpOrbs.splice(i, 1);
+      }
+    }
+  }
+
+  private grantXp(amount: number): void {
+    this.currentXp += amount;
+    let leveledUp = false;
+
+    while (this.currentXp >= xpRequiredForLevel(this.playerLevel)) {
+      this.currentXp -= xpRequiredForLevel(this.playerLevel);
+      this.playerLevel++;
+      this.pendingLevelUps++;
+      leveledUp = true;
+    }
+
+    if (leveledUp) {
+      this.audio.playDraftPick();
+      this.spawnShockwave(this.playerPos, 110, '#10B981');
+      this.spawnFloatingText(
+        this.playerPos,
+        I18N[this.lang].levelUpPopup(this.playerLevel),
+        '#34D399',
+        26
+      );
+    }
+  }
+
+  private openLevelUpDraft(): void {
+    if (this.pendingLevelUps <= 0) return;
+
     const choices = rollUpgradeChoices(this.rng, this.ownedUpgrades, 3);
     if (choices.length === 0) {
-      this.advanceToNextWave();
+      this.pendingLevelUps = 0;
       return;
     }
 
@@ -1027,6 +1146,10 @@ private syncPauseOverlay(): void {
       const ownedCount = this.ownedUpgrades.get(upg.id) ?? 0;
       const title = this.lang === 'zh' ? upg.nameZh : upg.name;
       const desc = this.lang === 'zh' ? upg.descZh : upg.desc;
+      const footerText = upg.isRepeatableOverclock
+        ? `${t.lvlPrefix} ${this.playerLevel}`
+        : `${t.rankLabel} ${ownedCount + 1} / ${upg.maxStacks}`;
+
       const card = document.createElement('button');
       card.type = 'button';
       card.className = `draft-card rarity-${upg.rarity}`;
@@ -1039,7 +1162,7 @@ private syncPauseOverlay(): void {
           <div class="card-name">${title}</div>
           <p class="card-desc">${desc}</p>
         </div>
-        <div class="card-stack">${t.rankLabel} ${ownedCount + 1} / ${upg.maxStacks}</div>
+        <div class="card-stack">${footerText}</div>
       `;
       card.addEventListener('click', () => this.selectUpgrade(upg));
       this.draftCardsEl.appendChild(card);
@@ -1050,25 +1173,55 @@ private syncPauseOverlay(): void {
     if (this.state !== 'DRAFTING') return;
 
     this.audio.playDraftPick();
-    const prevStacks = this.ownedUpgrades.get(upg.id) ?? 0;
-    this.ownedUpgrades.set(upg.id, prevStacks + 1);
-    this.build = computeBuildStats(this.ownedUpgrades);
+    this.pendingLevelUps = Math.max(0, this.pendingLevelUps - 1);
 
-    if (upg.id === 'AEGIS_REACTOR') {
-      this.armorCharges = Math.min(
-        this.build.maxArmorCharges,
-        this.armorCharges + 1
-      );
-      this.focus = Math.min(this.build.focusMax, this.focus + 25);
+    if (upg.isRepeatableOverclock) {
+      if (upg.id === 'OC_SCORE_SURGE') {
+        this.score += 4500;
+        this.focus = this.build.focusMax;
+      } else if (upg.id === 'OC_EMERGENCY_SHIELD') {
+        this.armorCharges = Math.min(3, this.armorCharges + 1);
+        this.score += 2000;
+      } else if (upg.id === 'OC_CHRONO_NOVA') {
+        this.chronoFreezeTimer = Math.max(this.chronoFreezeTimer, 2.2);
+        this.score += 2500;
+        this.spawnShockwave(this.playerPos, 260, '#00F0FF');
+      }
+    } else {
+      const prevStacks = this.ownedUpgrades.get(upg.id) ?? 0;
+      this.ownedUpgrades.set(upg.id, prevStacks + 1);
+      this.build = computeBuildStats(this.ownedUpgrades);
+
+      if (upg.id === 'AEGIS_REACTOR') {
+        this.armorCharges = Math.min(
+          this.build.maxArmorCharges,
+          this.armorCharges + 1
+        );
+        this.focus = Math.min(this.build.focusMax, this.focus + 25);
+      }
     }
 
     this.syncBuildPills();
     this.draftOverlayEl.classList.add('hidden');
     this.currentDraftChoices = [];
-    this.advanceToNextWave();
+
+    if (this.pendingLevelUps > 0) {
+      this.openLevelUpDraft();
+    } else {
+      this.state = 'IDLE';
+      this.syncHud();
+    }
   }
 
   private advanceToNextWave(): void {
+    const t = I18N[this.lang];
+    this.spawnFloatingText(
+      this.playerPos,
+      t.waveClearPopup(this.director.wave),
+      '#00F0FF',
+      28
+    );
+
     const nextWave = this.director.wave + 1;
 
     if (
@@ -1081,9 +1234,15 @@ private syncPauseOverlay(): void {
 
     if (nextWave === 16) {
       this.waveBannerTimer = 3.5;
+    } else if (this.director.isBossWave(nextWave)) {
+      this.spawnFloatingText(
+        { x: LOGICAL_SIZE / 2, y: 240 },
+        t.bossIncomingPopup,
+        '#FFB800',
+        26
+      );
     }
 
-    this.state = 'IDLE';
     this.director.startWave(nextWave, this.rng);
   }
 
@@ -1097,7 +1256,7 @@ private syncPauseOverlay(): void {
       this.loop.triggerHitStop(0.06);
       this.addShake({ x: 0, y: -1 }, 18);
       this.spawnShockwave(this.playerPos, 195, '#00F0FF');
-    this.spawnBurst(this.playerPos, 'GLOW_CYAN', 24);
+      this.spawnBurst(this.playerPos, 'GLOW_CYAN', 24);
       this.spawnFloatingText(
         this.playerPos,
         I18N[this.lang].armorBlockPopup,
@@ -1113,7 +1272,7 @@ private syncPauseOverlay(): void {
           '#FFB800'
         );
         for (const target of this.enemies) {
-          if (!target.alive) continue;
+          if (!target.alive || target.type === 'BOSS') continue;
           if (
             Math.hypot(
               target.pos.x - this.playerPos.x,
@@ -1127,7 +1286,7 @@ private syncPauseOverlay(): void {
       }
 
       this.enemies.forEach((e, idx) => {
-        if (!e.alive) return;
+        if (!e.alive || e.type === 'BOSS') return;
         const dx = e.pos.x - this.playerPos.x;
         const dy = e.pos.y - this.playerPos.y;
         const d = Math.hypot(dx, dy);
@@ -1176,7 +1335,7 @@ private syncPauseOverlay(): void {
     this.finalWaveEl.textContent = String(this.director.wave);
     this.finalComboEl.textContent = `x${this.maxCombo}`;
     this.finalKillsEl.textContent = String(this.totalRunKills);
-   const t = I18N[this.lang];
+    const t = I18N[this.lang];
     this.finalModeEl.textContent = this.isDailyMode
       ? `${t.protocolDaily} (${this.todayUtc})`
       : t.protocolStandard;
@@ -1267,7 +1426,6 @@ private syncPauseOverlay(): void {
       const pos = this.getPadLocalPos(e);
       this.slingshotCurrent = pos;
 
-      // Pull vector = finger - anchor; Slingshot launch = opposite (-pull)
       const pullX = pos.x - this.slingshotAnchor.x;
       const pullY = pos.y - this.slingshotAnchor.y;
       const dist = Math.hypot(pullX, pullY);
@@ -1389,7 +1547,7 @@ private syncPauseOverlay(): void {
     this.dashKills = 0;
     this.addShake(dir, 5);
 
- if (this.build.phantomSideAngles.length > 0) {
+    if (this.build.phantomSideAngles.length > 0) {
       const baseAngle = Math.atan2(dir.y, dir.x);
       for (const deg of this.build.phantomSideAngles) {
         const phantomAngle = baseAngle + (deg * Math.PI) / 180;
@@ -1431,7 +1589,12 @@ private syncPauseOverlay(): void {
     if (this.state === 'DEAD' || this.state === 'DRAFTING') return;
     this.state = 'IDLE';
 
-  if (this.queuedHoldAim && this.slingshotPointerId !== null) {
+    if (this.pendingLevelUps > 0 && !this.waveClearVacuumActive) {
+      this.openLevelUpDraft();
+      return;
+    }
+
+    if (this.queuedHoldAim && this.slingshotPointerId !== null) {
       this.enterAimState();
       return;
     }
@@ -1453,7 +1616,11 @@ private syncPauseOverlay(): void {
         isBlocked:
           e.type === 'AEGIS' && e.shieldActive && !this.build.hasAegisBreaker
             ? (dir: Vec2) => isBlockedByAegisShield(e, dir)
-            : undefined,
+            : e.type === 'BOSS' &&
+                e.bossShieldAngles.length > 0 &&
+                !this.build.hasAegisBreaker
+              ? (dir: Vec2) => findBlockingBossPlate(e, dir) !== -1
+              : undefined,
       }));
   }
 
@@ -1505,7 +1672,7 @@ private syncPauseOverlay(): void {
     this.audio.playEmpShockwave();
     this.spawnShockwave(origin, radius, '#00F0FF');
     for (const enemy of this.enemies) {
-      if (!enemy.alive) continue;
+      if (!enemy.alive || enemy.type === 'BOSS') continue;
       const dist = Math.hypot(enemy.pos.x - origin.x, enemy.pos.y - origin.y);
       if (dist <= radius + enemy.radius) {
         enemy.laserTargetEnd = null;
@@ -1514,7 +1681,7 @@ private syncPauseOverlay(): void {
     }
   }
 
- private triggerArcLightning(origin: Vec2, maxTargets: number): void {
+  private triggerArcLightning(origin: Vec2, maxTargets: number): void {
     let currentOrigin = { ...origin };
     const hitIds = new Set<number>();
 
@@ -1537,7 +1704,6 @@ private syncPauseOverlay(): void {
       if (!closest) break;
       hitIds.add(closest.id);
 
-      // Build jagged 4-segment lightning bolt
       const pts: Vec2[] = [{ ...currentOrigin }];
       for (let s = 1; s <= 3; s++) {
         const t = s / 4;
@@ -1552,7 +1718,67 @@ private syncPauseOverlay(): void {
       this.lightningArcs.push({ points: pts, life: 0.24, maxLife: 0.24 });
 
       currentOrigin = { ...closest.pos };
-      this.killEnemy(closest, { x: 0, y: -1 }, false);
+      if (closest.type === 'BOSS') {
+        this.damageBossCore(closest, { x: 0, y: -1 }, 1);
+      } else {
+        this.killEnemy(closest, { x: 0, y: -1 }, false);
+      }
+    }
+  }
+
+  private damageBossCore(
+    boss: EnemyEntity,
+    impactDir: Vec2,
+    damage: number
+  ): void {
+    if (!boss.alive || boss.type !== 'BOSS') return;
+    if (boss.spawnGrace > 0) return;
+
+    boss.hp = Math.max(0, boss.hp - damage);
+    boss.spawnGrace = 0.28;
+    this.dashKills++;
+    this.combo += this.build.comboPerKill;
+    this.maxCombo = Math.max(this.maxCombo, this.combo);
+
+    this.spawnXpOrbs(boss.pos, 15);
+    this.spawnShockwave(boss.pos, 95, '#FF2A54');
+    this.spawnBurst(boss.pos, 'GLOW_CRIMSON', 16);
+    this.addShake(impactDir, 15);
+    this.loop.triggerHitStop(0.055);
+
+    if (boss.hp <= 0) {
+      this.killEnemy(boss, impactDir, false);
+      return;
+    }
+
+    this.audio.playShieldBreak();
+    const hitScore = 250 * Math.max(1, this.combo);
+    this.score += hitScore;
+    this.spawnFloatingText(
+      boss.pos,
+      `-${damage} HP  +${hitScore.toLocaleString()}`,
+      '#FFB800',
+      24
+    );
+
+    if (
+      !boss.bossPhase2Triggered &&
+      boss.hp <= Math.ceil(boss.maxHp / 2)
+    ) {
+      boss.bossPhase2Triggered = true;
+      boss.bossShieldAngles.push(boss.facingAngle);
+      this.spawnShockwave(boss.pos, 180, '#FFB800');
+      this.spawnFloatingText(
+        { x: boss.pos.x, y: boss.pos.y - 36 },
+        I18N[this.lang].bossPhase2Popup,
+        '#FFB800',
+        26
+      );
+
+      if (boss.bossTier >= 2) {
+        const adds = spawnSplitterChildren(boss, this.playerPos);
+        this.enemies.push(...adds);
+      }
     }
   }
 
@@ -1569,6 +1795,7 @@ private syncPauseOverlay(): void {
     this.maxCombo = Math.max(this.maxCombo, this.combo);
 
     this.audio.playKill(this.combo, this.dashKills);
+    this.spawnXpOrbs(enemy.pos, enemy.xpValue);
 
     if (
       this.build.hasChronoExecution &&
@@ -1609,27 +1836,35 @@ private syncPauseOverlay(): void {
     const label = isMulti
       ? `+${earned.toLocaleString()} x${this.dashKills}!`
       : `+${earned.toLocaleString()}`;
-    const fontSize = isMulti
-      ? Math.min(36, 26 + this.dashKills * 2)
-      : earned >= 2000
-        ? 25
-        : 22;
+    const fontSize =
+      enemy.type === 'BOSS'
+        ? 36
+        : isMulti
+          ? Math.min(36, 26 + this.dashKills * 2)
+          : earned >= 2000
+            ? 25
+            : 22;
     this.spawnFloatingText(
       enemy.pos,
       label,
-      isMulti ? '#FFB800' : '#FFFFFF',
+      isMulti || enemy.type === 'BOSS' ? '#FFB800' : '#FFFFFF',
       fontSize
     );
 
-    this.addShake(impactDir, 12);
+    this.addShake(impactDir, enemy.type === 'BOSS' ? 22 : 12);
     const burstSprite: SpriteKey =
       enemy.type === 'SNIPER'
         ? 'GLOW_PURPLE'
         : enemy.type === 'ANCHOR'
           ? 'GLOW_WHITE'
           : 'GLOW_CRIMSON';
-    this.spawnBurst(enemy.pos, burstSprite, 16);
-    this.loop.triggerHitStop(this.dashKills > 1 ? 0.055 : 0.032);
+    this.spawnBurst(enemy.pos, burstSprite, enemy.type === 'BOSS' ? 36 : 16);
+    if (enemy.type === 'BOSS') {
+      this.spawnShockwave(enemy.pos, 260, '#FFB800');
+    }
+    this.loop.triggerHitStop(
+      enemy.type === 'BOSS' ? 0.09 : this.dashKills > 1 ? 0.055 : 0.032
+    );
 
     if (canChainLightning && this.build.arcLightningTargets > 0) {
       this.triggerArcLightning(enemy.pos, this.build.arcLightningTargets);
@@ -1660,6 +1895,20 @@ private syncPauseOverlay(): void {
       this.dashGraceTimer = Math.max(0, this.dashGraceTimer - simDt);
     }
 
+    this.updateXpOrbs(simDt);
+
+    if (this.waveClearVacuumActive) {
+      if (this.xpOrbs.length === 0) {
+        this.waveClearVacuumActive = false;
+        this.advanceToNextWave();
+        if (this.pendingLevelUps > 0 && this.state === 'IDLE') {
+          this.openLevelUpDraft();
+        }
+      }
+      this.syncHud();
+      return;
+    }
+
     const waveCleared = this.director.update(
       simDt,
       this.enemies,
@@ -1669,7 +1918,23 @@ private syncPauseOverlay(): void {
     );
 
     if (waveCleared) {
-      this.openDraftOverlay();
+      if (this.xpOrbs.length > 0) {
+        for (const orb of this.xpOrbs) {
+          orb.autoVacuum = true;
+        }
+        this.waveClearVacuumActive = true;
+      } else {
+        this.advanceToNextWave();
+        if (this.pendingLevelUps > 0 && this.state === 'IDLE') {
+          this.openLevelUpDraft();
+        }
+      }
+      this.syncHud();
+      return;
+    }
+
+    if (this.state === 'IDLE' && this.pendingLevelUps > 0) {
+      this.openLevelUpDraft();
       this.syncHud();
       return;
     }
@@ -1679,7 +1944,7 @@ private syncPauseOverlay(): void {
       this.dashGraceTimer > 0 ||
       this.hitInvulnTimer > 0;
 
-if (this.chronoFreezeTimer > 0) {
+    if (this.chronoFreezeTimer > 0) {
       this.chronoFreezeTimer = Math.max(0, this.chronoFreezeTimer - simDt);
     }
     const enemySimDt = this.chronoFreezeTimer > 0 ? simDt * 0.08 : simDt;
@@ -1714,6 +1979,15 @@ if (this.chronoFreezeTimer > 0) {
               enemy.spawnGrace = 0.2;
               this.audio.playShieldBreak();
               this.spawnBurst(enemy.pos, 'GLOW_AMBER', 10);
+            } else if (enemy.type === 'BOSS') {
+              if (enemy.bossShieldAngles.length > 0) {
+                enemy.bossShieldAngles.pop();
+                enemy.spawnGrace = 0.25;
+                this.audio.playShieldBreak();
+                this.spawnBurst(enemy.pos, 'GLOW_AMBER', 12);
+              } else {
+                this.damageBossCore(enemy, { x: Math.cos(a), y: Math.sin(a) }, 1);
+              }
             } else {
               this.killEnemy(enemy, { x: Math.cos(a), y: Math.sin(a) }, false);
             }
@@ -1740,7 +2014,11 @@ if (this.chronoFreezeTimer > 0) {
             enemy.radius + 16
           ) !== null
         ) {
-          this.killEnemy(enemy, { x: 0, y: -1 }, false);
+          if (enemy.type === 'BOSS') {
+            this.damageBossCore(enemy, { x: 0, y: -1 }, 1);
+          } else {
+            this.killEnemy(enemy, { x: 0, y: -1 }, false);
+          }
         }
       }
     }
@@ -1752,7 +2030,7 @@ if (this.chronoFreezeTimer > 0) {
       v.angle += simDt * 6.5;
 
       for (const enemy of this.enemies) {
-        if (!enemy.alive) continue;
+        if (!enemy.alive || enemy.type === 'BOSS') continue;
         const dx = v.x - enemy.pos.x;
         const dy = v.y - enemy.pos.y;
         const dist = Math.hypot(dx, dy);
@@ -1772,7 +2050,11 @@ if (this.chronoFreezeTimer > 0) {
             Math.hypot(enemy.pos.x - v.x, enemy.pos.y - v.y) <=
             v.radius * 0.85 + enemy.radius
           ) {
-            this.killEnemy(enemy, { x: 0, y: -1 }, false);
+            if (enemy.type === 'BOSS') {
+              this.damageBossCore(enemy, { x: 0, y: -1 }, 1);
+            } else {
+              this.killEnemy(enemy, { x: 0, y: -1 }, false);
+            }
           }
         }
         this.voidVortices.splice(i, 1);
@@ -1807,7 +2089,7 @@ if (this.chronoFreezeTimer > 0) {
         continue;
       }
       for (const enemy of this.enemies) {
-        if (!enemy.alive || enemy.spawnGrace > 0) continue;
+        if (!enemy.alive || enemy.spawnGrace > 0 || enemy.type === 'BOSS') continue;
         if (
           Math.hypot(enemy.pos.x - node.x, enemy.pos.y - node.y) <=
           enemy.radius + 14
@@ -1887,7 +2169,7 @@ if (this.chronoFreezeTimer > 0) {
           this.bounds
         );
 
-const shieldShattered = this.resolveSweptCollisions(
+        const reboundTriggered = this.resolveSweptCollisions(
           this.playerPos,
           sub.endPos,
           this.dashDir,
@@ -1918,13 +2200,13 @@ const shieldShattered = this.resolveSweptCollisions(
           });
         }
 
-      if (shieldShattered) {
+        if (reboundTriggered) {
           this.glideVel = {
-            x: -this.dashDir.x * 230,
-            y: -this.dashDir.y * 230,
+            x: -this.dashDir.x * 240,
+            y: -this.dashDir.y * 240,
           };
           this.dashDistRemaining = 0;
-          this.dashGraceTimer = 0.16;
+          this.dashGraceTimer = 0.22;
           this.transitionToIdle();
           break;
         }
@@ -1955,7 +2237,7 @@ const shieldShattered = this.resolveSweptCollisions(
           y: this.dashDir.y * GLIDE_INITIAL_SPEED,
         };
 
-if (this.build.voidVortexRadius > 0) {
+        if (this.build.voidVortexRadius > 0) {
           this.spawnShockwave(
             this.playerPos,
             this.build.voidVortexRadius,
@@ -2048,6 +2330,46 @@ if (this.build.voidVortexRadius > 0) {
         return true;
       }
 
+      if (enemy.type === 'BOSS') {
+        const plateIdx = this.build.hasAegisBreaker
+          ? -1
+          : findBlockingBossPlate(enemy, slashDir);
+
+        if (plateIdx !== -1) {
+          enemy.bossShieldAngles.splice(plateIdx, 1);
+          enemy.spawnGrace = 0.24;
+          this.score += 150;
+          this.spawnXpOrbs(enemy.pos, 15);
+          this.audio.playShieldBreak();
+          this.spawnFloatingText(
+            enemy.pos,
+            I18N[this.lang].bossPlateBreakPopup,
+            '#FFB800',
+            24
+          );
+          this.spawnShockwave(enemy.pos, 84, '#FFB800');
+          this.spawnBurst(enemy.pos, 'GLOW_AMBER', 18);
+          this.addShake({ x: -slashDir.x, y: -slashDir.y }, 14);
+          this.loop.triggerHitStop(0.048);
+        } else {
+          const dmg = this.build.hasRailLance ? 2 : 1;
+          this.damageBossCore(enemy, slashDir, dmg);
+          if (!enemy.alive && !isPhantom) {
+            return false;
+          }
+        }
+
+        if (isPhantom) {
+          return true;
+        }
+
+        this.playerPos = {
+          x: from.x + (to.x - from.x) * Math.max(0, t - 0.02),
+          y: from.y + (to.y - from.y) * Math.max(0, t - 0.02),
+        };
+        return true;
+      }
+
       this.killEnemy(enemy, slashDir);
     }
 
@@ -2066,7 +2388,7 @@ if (this.build.voidVortexRadius > 0) {
       }
     }
 
-   if (this.state === 'AIMING') {
+    if (this.state === 'AIMING') {
       if (!this.targetAimDir) {
         this.smoothedAimDir = null;
         this.effectiveAimDir = null;
@@ -2284,6 +2606,38 @@ if (this.build.voidVortexRadius > 0) {
           : '#00F0FF';
     this.focusEl.style.transform = `scaleX(${this.focus / this.build.focusMax})`;
 
+    // Sync XP Bar
+    const xpNeeded = xpRequiredForLevel(this.playerLevel);
+    const hasPending = this.pendingLevelUps > 0;
+    this.levelLabelEl.textContent = `${t.lvlPrefix} ${this.playerLevel}`;
+    this.levelLabelEl.classList.toggle('ready', hasPending);
+    this.xpFillEl.classList.toggle('ready', hasPending);
+    this.xpFillEl.style.transform = `scaleX(${
+      hasPending ? 1 : Math.min(1, this.currentXp / xpNeeded)
+    })`;
+    this.xpTextEl.textContent = hasPending
+      ? `${t.xpReady} (+${this.pendingLevelUps})`
+      : `${this.currentXp} / ${xpNeeded} XP`;
+
+    // Sync Boss HP Bar
+    const activeBoss = this.enemies.find((e) => e.alive && e.type === 'BOSS');
+    if (activeBoss) {
+      this.bossHudEl.classList.remove('hidden');
+      const tierKey = Math.min(3, activeBoss.bossTier);
+      const baseName = t.bossNames[tierKey] ?? t.bossNames[3];
+      this.bossNameLblEl.textContent =
+        activeBoss.bossTier > 3
+          ? `${baseName} MK-${activeBoss.bossTier}`
+          : baseName;
+      this.bossHpLblEl.textContent = `${activeBoss.hp} / ${activeBoss.maxHp}`;
+      this.bossHpFillEl.style.transform = `scaleX(${Math.max(
+        0,
+        activeBoss.hp / activeBoss.maxHp
+      )})`;
+    } else {
+      this.bossHudEl.classList.add('hidden');
+    }
+
     this.muteBtnEl.textContent = this.audio.isMuted() ? t.sfxOff : t.sfxOn;
 
     this.armorLabelEl.classList.toggle('hidden', this.armorCharges <= 0);
@@ -2330,7 +2684,6 @@ if (this.build.voidVortexRadius > 0) {
       LOGICAL_SIZE - ARENA_MARGIN * 2
     );
 
-    // Subtle audio status indicator inside arena top-left
     ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
     ctx.font = '600 11px monospace';
     ctx.textAlign = 'left';
@@ -2355,16 +2708,37 @@ if (this.build.voidVortexRadius > 0) {
       );
     }
 
+    // 2b. Dropped XP Orbs (Emerald Diamond Crystals)
+    for (const orb of this.xpOrbs) {
+      const pulse = 1 + Math.sin(orb.age * 10) * 0.18;
+      const r = (orb.value >= 20 ? 7.5 : 5.5) * pulse;
+      ctx.save();
+      ctx.translate(orb.x, orb.y);
+      ctx.fillStyle = '#10B981';
+      ctx.strokeStyle = '#A7F3D0';
+      ctx.shadowColor = '#10B981';
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -r);
+      ctx.lineTo(r * 0.78, 0);
+      ctx.lineTo(0, r);
+      ctx.lineTo(-r * 0.78, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 3. Ground Spawn Telegraphs
     renderSpawnTelegraphs(ctx, this.director.getTelegraphs());
 
-   // 3b. Tactical Corner Brackets & Title Attract-Mode Vectors
+    // 3b. Tactical Corner Brackets & Title Attract-Mode Vectors
     ctx.save();
     ctx.strokeStyle = 'rgba(0, 240, 255, 0.32)';
     ctx.lineWidth = 2;
     const bLen = 18;
     const pad = 12;
-    // Top-left & Top-right
     ctx.beginPath();
     ctx.moveTo(pad, pad + bLen);
     ctx.lineTo(pad, pad);
@@ -2372,7 +2746,6 @@ if (this.build.voidVortexRadius > 0) {
     ctx.moveTo(LOGICAL_SIZE - pad - bLen, pad);
     ctx.lineTo(LOGICAL_SIZE - pad, pad);
     ctx.lineTo(LOGICAL_SIZE - pad, pad + bLen);
-    // Bottom-left & Bottom-right
     ctx.moveTo(pad, LOGICAL_SIZE - pad - bLen);
     ctx.lineTo(pad, LOGICAL_SIZE - pad);
     ctx.lineTo(pad + bLen, LOGICAL_SIZE - pad);
@@ -2582,6 +2955,13 @@ if (this.build.voidVortexRadius > 0) {
       ctx.save();
       ctx.translate(this.playerPos.x, this.playerPos.y);
 
+      // Subtle XP magnet pull aura
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.08)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, XP_MAGNET_IDLE_RADIUS, 0, Math.PI * 2);
+      ctx.stroke();
+
       if (this.dangerProximity > 0) {
         ctx.strokeStyle = `rgba(255, 42, 84, ${0.25 + this.dangerProximity * 0.65})`;
         ctx.lineWidth = 2;
@@ -2670,8 +3050,6 @@ if (this.build.voidVortexRadius > 0) {
     for (const ft of this.floatingTexts) {
       const elapsed = ft.maxLife - ft.life;
       const lifeRatio = Math.max(0, ft.life / ft.maxLife);
-
-      // Punch-in scale from 1.45x -> 1.0x over first 0.14s
       const popT = Math.min(1, elapsed / 0.14);
       const scale = 1 + 0.45 * Math.pow(1 - popT, 2);
 
@@ -2707,7 +3085,6 @@ if (this.build.voidVortexRadius > 0) {
 
     sCtx.clearRect(0, 0, w, h);
 
-    // Subtle tactical grid inside pad
     sCtx.strokeStyle = 'rgba(30, 41, 59, 0.45)';
     sCtx.lineWidth = 1;
     for (let x = 28; x < w; x += 28) {
@@ -2724,7 +3101,6 @@ if (this.build.voidVortexRadius > 0) {
     }
 
     if (!this.slingshotAnchor || !this.slingshotCurrent) {
-      // Idle center reticle
       const cx = w / 2;
       const cy = h * 0.44;
       sCtx.strokeStyle = 'rgba(0, 240, 255, 0.28)';
@@ -2747,7 +3123,6 @@ if (this.build.voidVortexRadius > 0) {
     const armed = this.slingshotPullDist >= SLINGSHOT_DEADZONE_PX;
     const bandColor = armed ? '#FFB800' : '#00F0FF';
 
-    // Cancel deadzone ring & outer anchor ring
     sCtx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
     sCtx.lineWidth = 1.5;
     sCtx.setLineDash([4, 4]);
@@ -2762,7 +3137,6 @@ if (this.build.voidVortexRadius > 0) {
     sCtx.arc(ax, ay, 28, 0, Math.PI * 2);
     sCtx.stroke();
 
-    // Stretched rubber band (anchor -> finger)
     sCtx.strokeStyle = bandColor;
     sCtx.lineWidth = 3;
     sCtx.beginPath();
@@ -2770,13 +3144,11 @@ if (this.build.voidVortexRadius > 0) {
     sCtx.lineTo(cx, cy);
     sCtx.stroke();
 
-    // Finger pull handle
     sCtx.fillStyle = bandColor;
     sCtx.beginPath();
     sCtx.arc(cx, cy, 7, 0, Math.PI * 2);
     sCtx.fill();
 
-    // Forward launch arrow (opposite direction) when armed
     const launchDir = this.effectiveAimDir ?? this.slingshotDir;
     if (armed && launchDir) {
       const arrowLen = Math.min(54, Math.max(32, this.slingshotPullDist * 0.75));

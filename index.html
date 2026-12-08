@@ -43,18 +43,36 @@
         </div>
       </header>
 
-      <!-- Focus Gauge -->
-      <div class="focus-track" title="Focus Gauge (Consumed while aiming)">
-        <div id="focus-fill" class="focus-fill"></div>
-      </div>
+      <!-- Focus & XP Gauges -->
+   <div class="focus-track" title="Focus Gauge (Consumed while aiming)">
+     <div id="focus-fill" class="focus-fill"></div>
+   </div>
+   <div class="xp-bar-row">
+     <span id="level-label" class="xp-level-tag">LVL 1</span>
+     <div class="xp-track">
+       <div id="xp-fill" class="xp-fill"></div>
+     </div>
+     <span id="xp-text" class="xp-num-tag">0 / 55 XP</span>
+   </div>
 
-      <!-- Arena Stage -->
+   <!-- Arena Stage -->
       <main class="arena-shell">
         <canvas id="game-canvas"></canvas>
         <div class="arena-scanlines" aria-hidden="true"></div>
         <div id="danger-vignette" class="danger-vignette" aria-hidden="true"></div>
 
-        <!-- Dynamic Alert & Streak Banners -->
+     <!-- Boss Health Bar HUD -->
+     <div id="boss-hud" class="boss-hud hidden">
+       <div class="boss-hud-top">
+         <span id="boss-name-lbl" class="boss-name">WARDEN CORE</span>
+         <span id="boss-hp-lbl" class="boss-hp-text">6 / 6</span>
+       </div>
+       <div class="boss-hp-track">
+         <div id="boss-hp-fill" class="boss-hp-fill"></div>
+       </div>
+     </div>
+
+     <!-- Dynamic Alert & Streak Banners -->
         <div id="streak-banner" class="streak-banner hidden">
           DOUBLE SLASH!
         </div>

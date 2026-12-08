@@ -1,3 +1,5 @@
 //to run server
 
 npm run dev
+
+npm run build // build to check if good
