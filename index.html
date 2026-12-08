@@ -25,6 +25,9 @@
 
         <div class="hud-group hud-controls">
           <span id="state-label" class="hud-state">TITLE</span>
+          <button id="lang-btn" type="button" class="hud-btn" title="Switch Language">
+            EN / 中文
+          </button>
           <button id="mute-btn" type="button" class="hud-btn" title="Toggle Audio [M]">
             SFX: ON
           </button>
@@ -57,32 +60,32 @@
         <!-- Title / Briefing Overlay -->
         <section id="title-overlay" class="modal-overlay">
           <div class="modal-panel">
-            <div class="modal-kicker">TACTICAL VECTOR ARENA</div>
+            <div id="title-kicker" class="modal-kicker">TACTICAL VECTOR ARENA</div>
             <h1 class="modal-title">VECTOR SLASH</h1>
 
             <div class="record-strip">
               <div>
-                <span class="record-label">STANDARD BEST</span>
+                <span id="title-best-standard-lbl" class="record-label">STANDARD BEST</span>
                 <strong id="title-best-standard" class="record-value">0</strong>
               </div>
               <div>
-                <span class="record-label">DAILY BEST</span>
+                <span id="title-best-daily-lbl" class="record-label">DAILY BEST</span>
                 <strong id="title-best-daily" class="record-value accent-amber">0</strong>
               </div>
             </div>
 
             <div class="briefing-grid">
               <div class="briefing-item">
-                <span class="briefing-tag cyan">SLINGSHOT CONTROLS</span>
-                <p><strong>Pull back</strong> inside the bottom pad to enter bullet-time &amp; aim opposite. <strong>Release</strong> to launch. Release in center ring to cancel.</p>
+                <span id="brief-ctrl-tag" class="briefing-tag cyan">SLINGSHOT CONTROLS</span>
+                <p id="brief-ctrl-desc"><strong>Pull back</strong> inside the bottom pad to enter bullet-time &amp; aim opposite. <strong>Release</strong> to launch. Release in center ring to cancel.</p>
               </div>
               <div class="briefing-item">
-                <span class="briefing-tag amber">AEGIS SHIELD</span>
-                <p>Frontal slashes <strong>shatter</strong> the amber shield in 1 hit with zero stun; follow up or wall-bank behind it to finish.</p>
+                <span id="brief-aegis-tag" class="briefing-tag amber">AEGIS SHIELD</span>
+                <p id="brief-aegis-desc">Frontal slashes <strong>shatter</strong> the amber shield in 1 hit with zero stun; follow up or wall-bank behind it to finish.</p>
               </div>
               <div class="briefing-item">
-                <span class="briefing-tag purple">THREATS</span>
-                <p><strong>Sniper</strong> locks a laser beam. <strong>Splitter</strong> divides into two fast shards. <strong>Anchor</strong> jams slow-mo inside its ring.</p>
+                <span id="brief-threat-tag" class="briefing-tag purple">THREATS</span>
+                <p id="brief-threat-desc"><strong>Sniper</strong> locks a laser beam. <strong>Splitter</strong> divides into two fast shards. <strong>Anchor</strong> jams slow-mo inside its ring.</p>
               </div>
             </div>
 
@@ -95,20 +98,20 @@
         <!-- Anti-Exploit Blur Pause Overlay -->
         <section id="pause-overlay" class="modal-overlay pause-blur hidden">
           <div class="modal-panel compact-panel">
-            <div class="modal-kicker">SIMULATION SUSPENDED</div>
-            <h2 class="modal-title">PAUSED</h2>
+            <div id="pause-kicker" class="modal-kicker">SIMULATION SUSPENDED</div>
+            <h2 id="pause-title" class="modal-title">PAUSED</h2>
 
             <div class="stats-grid three-col">
               <div class="stat-box">
-                <span>WAVE</span>
+                <span id="pause-wave-lbl">WAVE</span>
                 <strong id="pause-wave">1</strong>
               </div>
               <div class="stat-box">
-                <span>SCORE</span>
+                <span id="pause-score-lbl">SCORE</span>
                 <strong id="pause-score">0</strong>
               </div>
               <div class="stat-box">
-                <span>COMBO</span>
+                <span id="pause-combo-lbl">COMBO</span>
                 <strong id="pause-combo">x0</strong>
               </div>
             </div>
@@ -130,8 +133,8 @@
         <!-- Wave Upgrade Draft Overlay -->
         <section id="draft-overlay" class="modal-overlay hidden">
           <div class="modal-panel wide-panel">
-            <div class="modal-kicker">WAVE CLEARED · SELECT AUGMENT</div>
-            <h2 class="modal-title">SYSTEM UPGRADE</h2>
+            <div id="draft-kicker" class="modal-kicker">WAVE CLEARED · SELECT SKILL</div>
+            <h2 id="draft-title" class="modal-title">SKILL EVOLUTION</h2>
             <div id="draft-cards" class="draft-grid"></div>
           </div>
         </section>
@@ -142,29 +145,29 @@
             <div id="new-record-badge" class="record-badge hidden">
               NEW HIGH SCORE
             </div>
-            <div class="modal-kicker">CONTAINMENT BREACHED</div>
-            <h2 class="modal-title danger-text">SYSTEM OFFLINE</h2>
+            <div id="gameover-kicker" class="modal-kicker">CONTAINMENT BREACHED</div>
+            <h2 id="gameover-title" class="modal-title danger-text">SYSTEM OFFLINE</h2>
 
             <div class="stats-grid">
               <div class="stat-box">
-                <span>FINAL SCORE</span>
+                <span id="final-score-lbl">FINAL SCORE</span>
                 <strong id="final-score">0</strong>
               </div>
               <div class="stat-box">
-                <span>WAVE REACHED</span>
+                <span id="final-wave-lbl">WAVE REACHED</span>
                 <strong id="final-wave">1</strong>
               </div>
               <div class="stat-box">
-                <span>MAX COMBO</span>
+                <span id="final-combo-lbl">MAX COMBO</span>
                 <strong id="final-combo">x0</strong>
               </div>
               <div class="stat-box">
-                <span>HOSTILES CUT</span>
+                <span id="final-kills-lbl">HOSTILES CUT</span>
                 <strong id="final-kills">0</strong>
               </div>
             </div>
             <div class="run-mode-footer">
-              SEED PROTOCOL: <span id="final-mode">STANDARD</span>
+              <span id="seed-protocol-lbl">SEED PROTOCOL:</span> <span id="final-mode">STANDARD</span>
             </div>
 
             <button id="restart-btn" type="button" class="primary-btn">
@@ -185,7 +188,7 @@
       <!-- Bottom Build & Controls Bar -->
       <footer class="hud-footer">
         <div id="build-pills" class="build-pills"></div>
-        <div class="controls-hint">
+        <div id="footer-hint" class="controls-hint">
           PULL BACK IN PAD TO AIM · RELEASE TO LAUNCH · [M] MUTE · [ESC] PAUSE
         </div>
       </footer>

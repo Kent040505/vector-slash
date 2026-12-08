@@ -6,226 +6,205 @@ export type UpgradeRarity = 'COMMON' | 'RARE' | 'OVERCLOCK';
 export interface UpgradeDef {
   id: string;
   name: string;
-  rarity: UpgradeRarity;
+  nameZh: string;
   desc: string;
+  descZh: string;
+  rarity: UpgradeRarity;
   maxStacks: number;
 }
 
 export interface PlayerBuildStats {
-  dashSpeed: number;
-  dashMaxDist: number;
-  previewMaxDist: number;
-  previewMaxBounces: number;
-  slashRadius: number;
   focusMax: number;
   focusDrainPerSec: number;
   focusRegenPerSec: number;
   focusOnKill: number;
+  dashSpeed: number;
+  dashMaxDist: number;
+  slashRadius: number;
   recoveryDuration: number;
+  previewMaxDist: number;
+  previewMaxBounces: number;
   comboPerKill: number;
   multiKillScoreBonus: number;
-
-  // Triggered combat modules
-  empBounceRadius: number;
-  hasThermalWake: boolean;
   maxArmorCharges: number;
+  hasAegisBreaker: boolean;
+  hasThermalWake: boolean;
   hasChainOverload: boolean;
   hasSplitPhantom: boolean;
-  hasAegisBreaker: boolean;
+  empBounceRadius: number;
   singularityPullRadius: number;
+
+  // High-impact active skill mechanics
+  arcLightningTargets: number;
+  orbitalBladeCount: number;
+  hasRailLance: boolean;
+  phantomSideAngles: number[];
+  voidVortexRadius: number;
+  hasChronoExecution: boolean;
+  shieldNovaRadius: number;
 }
 
 export const UPGRADE_POOL: readonly UpgradeDef[] = [
-  // COMMON (5)
   {
-    id: 'HYPER_COIL',
-    name: 'HYPER COIL',
-    rarity: 'COMMON',
-    desc: '+16% dash speed and +14% maximum slash distance.',
-    maxStacks: 4,
+    id: 'ARC_LIGHTNING',
+    name: 'ARC LIGHTNING',
+    nameZh: '雷弧连锁',
+    desc: 'Slashing an enemy unleashes chain lightning bolts to 2 nearby hostiles (4 at Rank 2), executing them and chaining combo.',
+    descZh: '斩杀敌人时释放高压电弧，自动劈向周围 2 名敌人（2级增至 4 名）并继承连击倍率。',
+    rarity: 'RARE',
+    maxStacks: 2,
   },
   {
-    id: 'CAPACITOR_CELL',
-    name: 'CAPACITOR CELL',
-    rarity: 'COMMON',
-    desc: '+30 max Focus capacity and +25% passive Focus regeneration.',
-    maxStacks: 4,
+    id: 'ORBITAL_BLADES',
+    name: 'ORBITAL SAWBLADES',
+    nameZh: '环绕光刃',
+    desc: 'Summon 2 spinning plasma blades orbiting you (4 at Rank 2) that shred close enemies and shatter Aegis shields on contact.',
+    descZh: '召唤 2 把高速旋转的等离子光刃环绕自身（2级增至 4 把），自动绞杀贴身敌人并震碎金色护盾。',
+    rarity: 'RARE',
+    maxStacks: 2,
   },
   {
-    id: 'RAZOR_EDGE',
-    name: 'RAZOR EDGE',
+    id: 'RAIL_LANCE',
+    name: 'RAIL-LANCE BEAM',
+    nameZh: '贯穿光矛',
+    desc: 'Widen slash hitbox by +65%, pierce straight through Aegis shields for instant kills, and leave a lingering laser beam along your dash.',
+    descZh: '斩击判定宽度提升 65%，无视神盾正面防御直接贯穿秒杀，并在冲刺路径留下持续灼烧的激光轨道。',
+    rarity: 'OVERCLOCK',
+    maxStacks: 1,
+  },
+  {
+    id: 'PHANTOM_TRIPLE',
+    name: 'TRI-BLADE VOLLEY',
+    nameZh: '三重幻影刃',
+    desc: 'Every launch fires 2 angled phantom blades alongside you (4 blades at Rank 2) that slice enemies and ricochet off walls.',
+    descZh: '每次弹射额外释放 2 道斜向幻影剑气（2级增至 4 道），同步切割沿途敌人并支持墙壁反弹。',
+    rarity: 'RARE',
+    maxStacks: 2,
+  },
+  {
+    id: 'NOVA_RICOCHET',
+    name: 'SUPERNOVA BOUNCE',
+    nameZh: '弹射超新星',
+    desc: '+1 extra wall bounce preview, +140px dash range, and every wall bounce detonates a plasma shockwave that vaporizes nearby foes.',
+    descZh: '瞄准线额外预测 1 次墙壁反弹、冲刺距离 +140px，且每次撞墙反弹都会引爆等离子冲击波消灭周围敌人。',
     rarity: 'COMMON',
-    desc: '+22% blade slash hit width without enlarging your hurtbox.',
     maxStacks: 3,
   },
   {
-    id: 'KINETIC_SIPHON',
-    name: 'KINETIC SIPHON',
+    id: 'VOID_VORTEX',
+    name: 'GRAVITY SINGULARITY',
+    nameZh: '黑洞坍缩',
+    desc: 'Ending a dash spawns a 1.3s black hole that pulls enemies inward and implodes on collapse, crushing trapped hostiles.',
+    descZh: '冲刺结束时在落点生成持续 1.3 秒的微型黑洞，牵引周围敌人并在坍缩瞬间引爆粉碎范围内目标。',
+    rarity: 'RARE',
+    maxStacks: 2,
+  },
+  {
+    id: 'CHRONO_EXECUTION',
+    name: 'CHRONO OVERCLOCK',
+    nameZh: '时停超频',
+    desc: 'Multi-kills (x2+ in one dash) trigger a 1.4s global enemy freeze, immediately restore 100% Focus, and grant +1 Combo per kill.',
+    descZh: '单次冲刺达成双杀及以上时触发 1.4 秒全屏敌军冻结、立即回满专注能量，且每次击杀额外 +1 连击。',
+    rarity: 'OVERCLOCK',
+    maxStacks: 1,
+  },
+  {
+    id: 'AEGIS_REACTOR',
+    name: 'REACTIVE PLASMA SHIELD',
+    nameZh: '脉冲反击护盾',
+    desc: '+1 rechargeable Plasma Shield (recharges every 2 waves). Taking a hit unleashes a 260px EMP blast and restores 50% Focus.',
+    descZh: '获得 1 层可充能脉冲护盾（每 2 波自动充能）。受击抵挡致命伤害时释放 260px 电磁爆炸并恢复 50% 专注值。',
     rarity: 'COMMON',
-    desc: 'Restore +12 additional Focus on every enemy sliced.',
-    maxStacks: 3,
-  },
-  {
-    id: 'SWIFT_RECOVERY',
-    name: 'SWIFT RECOVERY',
-    rarity: 'COMMON',
-    desc: 'Reduce whiff recovery vulnerability window by 35%.',
     maxStacks: 2,
-  },
-
-  // RARE (5)
-  {
-    id: 'PRISM_OPTICS',
-    name: 'PRISM OPTICS',
-    rarity: 'RARE',
-    desc: '+1 extra trajectory bounce preview and +90px range.',
-    maxStacks: 2,
-  },
-  {
-    id: 'EMP_RICOCHET',
-    name: 'EMP RICOCHET',
-    rarity: 'RARE',
-    desc: 'Wall bounces emit a 150px shockwave that destroys nearby foes and disrupts Snipers.',
-    maxStacks: 2,
-  },
-  {
-    id: 'THERMAL_WAKE',
-    name: 'THERMAL WAKE',
-    rarity: 'RARE',
-    desc: 'Dashing leaves a 1.6s plasma wake that incinerates enemies crossing it.',
-    maxStacks: 1,
-  },
-  {
-    id: 'PLATED_HULL',
-    name: 'PLATED HULL',
-    rarity: 'RARE',
-    desc: '+1 Armor Shield charge (absorbs 1 fatal hit; recharges every 3 waves).',
-    maxStacks: 2,
-  },
-  {
-    id: 'CHAIN_OVERLOAD',
-    name: 'CHAIN OVERLOAD',
-    rarity: 'RARE',
-    desc: 'Multi-kills (2+ in one dash) trigger a 115px blast and +50% score.',
-    maxStacks: 1,
-  },
-
-  // OVERCLOCK (5)
-  {
-    id: 'SPLIT_PHANTOM',
-    name: 'SPLIT PHANTOM',
-    rarity: 'OVERCLOCK',
-    desc: 'Every dash fires a mirrored phantom slash at +20° that slices targets.',
-    maxStacks: 1,
-  },
-  {
-    id: 'CHRONO_LEECH',
-    name: 'CHRONO LEECH',
-    rarity: 'OVERCLOCK',
-    desc: 'Aiming drains 45% less Focus, and every kill grants +2 Combo stacks.',
-    maxStacks: 1,
-  },
-  {
-    id: 'AEGIS_BREAKER',
-    name: 'AEGIS BREAKER',
-    rarity: 'OVERCLOCK',
-    desc: 'Dashes pierce straight through Aegis shields for an instant 1-hit kill.',
-    maxStacks: 1,
-  },
-  {
-    id: 'SINGULARITY_DASH',
-    name: 'SINGULARITY DASH',
-    rarity: 'OVERCLOCK',
-    desc: 'Dash endpoints pull enemies within 210px inward for easy chain kills.',
-    maxStacks: 1,
-  },
-  {
-    id: 'OVERDRIVE_CORE',
-    name: 'OVERDRIVE CORE',
-    rarity: 'OVERCLOCK',
-    desc: '+30% dash speed, +22% range, and full Focus refill on wave clear.',
-    maxStacks: 1,
   },
 ];
 
+export function computeBuildStats(
+  ownedUpgrades: ReadonlyMap<string, number>
+): PlayerBuildStats {
+  const arcRank = ownedUpgrades.get('ARC_LIGHTNING') ?? 0;
+  const bladeRank = ownedUpgrades.get('ORBITAL_BLADES') ?? 0;
+  const railRank = ownedUpgrades.get('RAIL_LANCE') ?? 0;
+  const phantomRank = ownedUpgrades.get('PHANTOM_TRIPLE') ?? 0;
+  const novaRank = ownedUpgrades.get('NOVA_RICOCHET') ?? 0;
+  const voidRank = ownedUpgrades.get('VOID_VORTEX') ?? 0;
+  const chronoRank = ownedUpgrades.get('CHRONO_EXECUTION') ?? 0;
+  const shieldRank = ownedUpgrades.get('AEGIS_REACTOR') ?? 0;
+
+  const phantomSideAngles =
+    phantomRank >= 2
+      ? [-28, -14, 14, 28]
+      : phantomRank === 1
+        ? [-18, 18]
+        : [];
+
+  return {
+    focusMax: 100 + shieldRank * 15,
+    focusDrainPerSec: 22,
+    focusRegenPerSec: 28,
+    focusOnKill: 24 + chronoRank * 10,
+    dashSpeed: 1850 + novaRank * 120,
+    dashMaxDist: 720 + novaRank * 140,
+    slashRadius: railRank > 0 ? 36 : 22,
+    recoveryDuration: 0.42,
+    previewMaxDist: 720 + novaRank * 140,
+    previewMaxBounces: 1 + novaRank,
+    comboPerKill: 1 + chronoRank,
+    multiKillScoreBonus: 0.25 + novaRank * 0.15,
+    maxArmorCharges: shieldRank,
+    hasAegisBreaker: railRank > 0,
+    hasThermalWake: false,
+    hasChainOverload: false,
+    hasSplitPhantom: phantomRank > 0,
+    empBounceRadius: novaRank > 0 ? 115 + novaRank * 40 : 0,
+    singularityPullRadius: 0,
+
+    // Active skill outputs
+    arcLightningTargets: arcRank * 2,
+    orbitalBladeCount: bladeRank * 2,
+    hasRailLance: railRank > 0,
+    phantomSideAngles,
+    voidVortexRadius: voidRank > 0 ? 150 + voidRank * 40 : 0,
+    hasChronoExecution: chronoRank > 0,
+    shieldNovaRadius: shieldRank > 0 ? 260 : 0,
+  };
+}
+
 export function rollUpgradeChoices(
   rng: SeededRNG,
-  owned: ReadonlyMap<string, number>,
+  ownedUpgrades: ReadonlyMap<string, number>,
   count = 3
 ): UpgradeDef[] {
-  const eligible = UPGRADE_POOL.filter(
-    (u) => (owned.get(u.id) ?? 0) < u.maxStacks
+  const available = UPGRADE_POOL.filter(
+    (u) => (ownedUpgrades.get(u.id) ?? 0) < u.maxStacks
   );
-  if (eligible.length <= count) {
-    return [...eligible];
+  if (available.length <= count) {
+    return [...available];
   }
 
-  const chosen: UpgradeDef[] = [];
-  const pool = [...eligible];
+  const weighted = available.map((def) => {
+    const weight =
+      def.rarity === 'COMMON' ? 1.35 : def.rarity === 'RARE' ? 1.0 : 0.72;
+    return { def, weight };
+  });
 
-  while (chosen.length < count && pool.length > 0) {
-    const weights = pool.map((u) =>
-      u.rarity === 'COMMON' ? 55 : u.rarity === 'RARE' ? 32 : 13
-    );
-    const totalWeight = weights.reduce((acc, w) => acc + w, 0);
+  const picked: UpgradeDef[] = [];
+  for (let i = 0; i < count && weighted.length > 0; i++) {
+    const totalWeight = weighted.reduce((acc, item) => acc + item.weight, 0);
     let roll = rng.next() * totalWeight;
-    let pickedIndex = 0;
+    let chosenIdx = 0;
 
-    for (let i = 0; i < pool.length; i++) {
-      roll -= weights[i];
+    for (let j = 0; j < weighted.length; j++) {
+      roll -= weighted[j].weight;
       if (roll <= 0) {
-        pickedIndex = i;
+        chosenIdx = j;
         break;
       }
     }
 
-    chosen.push(pool[pickedIndex]);
-    pool.splice(pickedIndex, 1);
+    picked.push(weighted[chosenIdx].def);
+    weighted.splice(chosenIdx, 1);
   }
 
-  return chosen;
-}
-
-export function computeBuildStats(
-  owned: ReadonlyMap<string, number>
-): PlayerBuildStats {
-  const stacks = (id: string) => owned.get(id) ?? 0;
-
-  const hyper = stacks('HYPER_COIL');
-  const cap = stacks('CAPACITOR_CELL');
-  const razor = stacks('RAZOR_EDGE');
-  const siphon = stacks('KINETIC_SIPHON');
-  const swift = stacks('SWIFT_RECOVERY');
-  const prism = stacks('PRISM_OPTICS');
-  const emp = stacks('EMP_RICOCHET');
-  const plated = stacks('PLATED_HULL');
-  const overdrive = stacks('OVERDRIVE_CORE');
-  const chrono = stacks('CHRONO_LEECH');
-
-  const speedMult = 1 + hyper * 0.16 + overdrive * 0.3;
-  const distMult = 1 + hyper * 0.14 + overdrive * 0.22;
-  const baseDist = 580 * distMult + prism * 90;
-
-  return {
-    dashSpeed: 2300 * speedMult,
-    dashMaxDist: baseDist,
-    previewMaxDist: baseDist,
-    previewMaxBounces: 1 + prism,
-    slashRadius: 16 * (1 + razor * 0.22),
-    focusMax: 100 + cap * 30,
-    focusDrainPerSec: 40 * (chrono > 0 ? 0.55 : 1),
-    focusRegenPerSec: 30 * (1 + cap * 0.25),
-    focusOnKill: 18 + siphon * 12,
-    recoveryDuration: 0.42 * Math.pow(0.65, swift),
-    comboPerKill: 1 + chrono,
-    multiKillScoreBonus: stacks('CHAIN_OVERLOAD') > 0 ? 0.5 : 0,
-
-    empBounceRadius: emp > 0 ? 150 + (emp - 1) * 45 : 0,
-    hasThermalWake: stacks('THERMAL_WAKE') > 0,
-    maxArmorCharges: plated,
-    hasChainOverload: stacks('CHAIN_OVERLOAD') > 0,
-    hasSplitPhantom: stacks('SPLIT_PHANTOM') > 0,
-    hasAegisBreaker: stacks('AEGIS_BREAKER') > 0,
-    singularityPullRadius: stacks('SINGULARITY_DASH') > 0 ? 210 : 0,
-  };
+  return picked;
 }

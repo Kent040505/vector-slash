@@ -1,5 +1,11 @@
 // src/game.ts
 import { SynthAudioEngine } from './core/audio';
+import {
+  I18N,
+  type Lang,
+  loadSavedLang,
+  saveLang,
+} from './core/i18n';
 import { PointerInputController } from './core/input';
 import { DualClockLoop } from './core/loop';
 import {
@@ -97,6 +103,28 @@ interface FloatingText {
   maxLife: number;
 }
 
+interface LightningArc {
+  points: Vec2[];
+  life: number;
+  maxLife: number;
+}
+
+interface RailBeam {
+  from: Vec2;
+  to: Vec2;
+  life: number;
+  maxLife: number;
+}
+
+interface VoidVortex {
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  angle: number;
+}
+
 const LOGICAL_SIZE = 900;
 const ARENA_MARGIN = 36;
 const PLAYER_HURT_RADIUS = 16;
@@ -122,7 +150,8 @@ export class VectorSlashGame {
   private readonly audio = new SynthAudioEngine();
   private readonly sprites = new GlowSpriteCache();
 
-  // Seed & Persistence
+ // Seed, Language & Persistence
+  private lang: Lang = loadSavedLang();
   private isDailyMode = false;
   private todayUtc = getTodayUtcDateString();
   private rng = new SeededRNG(Date.now());
@@ -174,13 +203,18 @@ export class VectorSlashGame {
   private waveBannerTimer = 0;
   private dangerProximity = 0;
 
-  // World entities & FX
+ // Active skill timers & world FX
+  private orbitalAngle = 0;
+  private chronoFreezeTimer = 0;
   private enemies: EnemyEntity[] = [];
   private trail: SlashTrailPoint[] = [];
   private thermalNodes: ThermalNode[] = [];
   private shockwaves: ShockwaveRing[] = [];
   private particles: BurstParticle[] = [];
   private floatingTexts: FloatingText[] = [];
+  private lightningArcs: LightningArc[] = [];
+  private railBeams: RailBeam[] = [];
+  private voidVortices: VoidVortex[] = [];
   private shakeOffset: Vec2 = { x: 0, y: 0 };
   private shakeIntensity = 0;
 
@@ -191,6 +225,7 @@ export class VectorSlashGame {
   private readonly comboEl = document.getElementById('combo-label')!;
   private readonly stateEl = document.getElementById('state-label')!;
   private readonly focusEl = document.getElementById('focus-fill')!;
+  private readonly langBtnEl = document.getElementById('lang-btn')!;
   private readonly muteBtnEl = document.getElementById('mute-btn')!;
   private readonly seedModeBtnEl = document.getElementById('seed-mode-btn')!;
   private readonly slingshotPadEl = document.getElementById('slingshot-pad')!;
@@ -262,6 +297,9 @@ export class VectorSlashGame {
     this.restartBtnEl.addEventListener('click', () => {
       this.audio.unlock();
       this.resetRun(true);
+    });
+ this.langBtnEl.addEventListener('click', () => {
+      this.toggleLanguage();
     });
     this.muteBtnEl.addEventListener('click', () => {
       this.audio.unlock();
@@ -369,6 +407,77 @@ export class VectorSlashGame {
     this.slingshotCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
+private toggleLanguage(): void {
+    this.lang = this.lang === 'en' ? 'zh' : 'en';
+    saveLang(this.lang);
+    this.applyStaticTranslations();
+    this.syncSeedButton();
+    this.syncBuildPills();
+    this.syncHud();
+
+    if (this.state === 'PAUSED') {
+      this.syncPauseOverlay();
+    } else if (this.state === 'DRAFTING') {
+      this.renderDraftCards();
+    } else if (this.state === 'DEAD') {
+      const t = I18N[this.lang];
+      this.finalModeEl.textContent = this.isDailyMode
+        ? `${t.modeDaily} (${this.todayUtc})`
+        : t.modeStandard;
+    }
+  }
+
+  private applyStaticTranslations(): void {
+    const t = I18N[this.lang];
+    this.langBtnEl.textContent = t.langBtn;
+    this.pauseBtnEl.textContent = t.pauseBtn;
+    this.jamBannerEl.textContent = t.jamBanner;
+    this.waveBannerEl.textContent = t.overdriveBanner;
+
+    document.getElementById('title-kicker')!.textContent = t.titleKicker;
+    document.getElementById('title-best-standard-lbl')!.textContent =
+      t.titleBestStandard;
+    document.getElementById('title-best-daily-lbl')!.textContent =
+      t.titleBestDaily;
+    document.getElementById('brief-ctrl-tag')!.textContent =
+      t.briefingControlsTag;
+    document.getElementById('brief-ctrl-desc')!.innerHTML =
+      t.briefingControlsDesc;
+    document.getElementById('brief-aegis-tag')!.textContent =
+      t.briefingAegisTag;
+    document.getElementById('brief-aegis-desc')!.innerHTML =
+      t.briefingAegisDesc;
+    document.getElementById('brief-threat-tag')!.textContent =
+      t.briefingThreatsTag;
+    document.getElementById('brief-threat-desc')!.innerHTML =
+      t.briefingThreatsDesc;
+    this.startBtnEl.textContent = t.startBtn;
+
+    document.getElementById('pause-kicker')!.textContent = t.pauseKicker;
+    document.getElementById('pause-title')!.textContent = t.pauseTitle;
+    document.getElementById('pause-wave-lbl')!.textContent = t.pauseWave;
+    document.getElementById('pause-score-lbl')!.textContent = t.pauseScore;
+    document.getElementById('pause-combo-lbl')!.textContent = t.pauseCombo;
+    this.resumeBtnEl.textContent = t.resumeBtn;
+    this.pauseRestartBtnEl.textContent = t.pauseRestartBtn;
+
+    document.getElementById('draft-kicker')!.textContent = t.draftKicker;
+    document.getElementById('draft-title')!.textContent = t.draftTitle;
+
+    this.newRecordBadgeEl.textContent = t.newRecordBadge;
+    document.getElementById('gameover-kicker')!.textContent = t.gameOverKicker;
+    document.getElementById('gameover-title')!.textContent = t.gameOverTitle;
+    document.getElementById('final-score-lbl')!.textContent = t.finalScore;
+    document.getElementById('final-wave-lbl')!.textContent = t.finalWave;
+    document.getElementById('final-combo-lbl')!.textContent = t.finalCombo;
+    document.getElementById('final-kills-lbl')!.textContent = t.finalKills;
+    document.getElementById('seed-protocol-lbl')!.textContent = t.seedProtocol;
+    this.restartBtnEl.textContent = t.restartBtn;
+
+    document.getElementById('slingshot-hint')!.textContent = t.slingshotHint;
+    document.getElementById('footer-hint')!.textContent = t.footerHint;
+  }
+
   private toggleSeedMode(): void {
     const stayOnTitle = this.state === 'TITLE';
     this.isDailyMode = !this.isDailyMode;
@@ -428,13 +537,14 @@ export class VectorSlashGame {
     this.audio.setPaused(false);
   }
 
-  private syncPauseOverlay(): void {
+private syncPauseOverlay(): void {
+    const t = I18N[this.lang];
     this.pauseWaveEl.textContent = String(this.director.wave);
     this.pauseScoreEl.textContent = this.score.toLocaleString();
     this.pauseComboEl.textContent = `x${this.combo}`;
     this.pauseMuteBtnEl.textContent = this.audio.isMuted()
-      ? 'AUDIO: MUTED [M]'
-      : 'AUDIO: ON [M]';
+      ? t.pauseMuteOff
+      : t.pauseMuteOn;
   }
 
   private resetRun(autoStart = false): void {
@@ -479,12 +589,17 @@ export class VectorSlashGame {
     this.waveBannerTimer = 0;
     this.dangerProximity = 0;
 
+  this.orbitalAngle = 0;
+    this.chronoFreezeTimer = 0;
     this.enemies = [];
     this.trail = [];
     this.thermalNodes = [];
     this.shockwaves = [];
     this.particles = [];
     this.floatingTexts = [];
+    this.lightningArcs = [];
+    this.railBeams = [];
+    this.voidVortices = [];
 
     this.titleBestStandardEl.textContent =
       this.records.highScore.toLocaleString();
@@ -497,17 +612,19 @@ export class VectorSlashGame {
     this.gameoverOverlayEl.classList.add('hidden');
     this.newRecordBadgeEl.classList.add('hidden');
 
+    this.applyStaticTranslations();
     this.syncSeedButton();
     this.syncBuildPills();
     this.director.reset(this.rng);
   }
 
   private syncSeedButton(): void {
+    const t = I18N[this.lang];
     if (this.isDailyMode) {
-      this.seedModeBtnEl.textContent = `MODE: DAILY (${this.todayUtc})`;
+      this.seedModeBtnEl.textContent = `${t.modeDaily} (${this.todayUtc.slice(5)})`;
       this.seedModeBtnEl.classList.add('daily-active');
     } else {
-      this.seedModeBtnEl.textContent = 'MODE: STANDARD';
+      this.seedModeBtnEl.textContent = t.modeStandard;
       this.seedModeBtnEl.classList.remove('daily-active');
     }
   }
@@ -517,20 +634,22 @@ export class VectorSlashGame {
     for (const [id, count] of this.ownedUpgrades.entries()) {
       const def = UPGRADE_POOL.find((u) => u.id === id);
       if (!def) continue;
+      const label = this.lang === 'zh' ? def.nameZh : def.name;
       const pill = document.createElement('span');
       pill.className = 'build-pill';
-      pill.textContent = count > 1 ? `${def.name} x${count}` : def.name;
+      pill.textContent = count > 1 ? `${label} x${count}` : label;
       this.buildPillsEl.appendChild(pill);
     }
   }
 
   private openDraftOverlay(): void {
-   this.spawnFloatingText(
-  this.playerPos,
-  `WAVE ${this.director.wave} CLEAR`,
-  '#00F0FF', 
-  30
-);
+    const t = I18N[this.lang];
+    this.spawnFloatingText(
+      this.playerPos,
+      t.waveClearPopup(this.director.wave),
+      '#00F0FF',
+      30
+    );
     const choices = rollUpgradeChoices(this.rng, this.ownedUpgrades, 3);
     if (choices.length === 0) {
       this.advanceToNextWave();
@@ -539,32 +658,39 @@ export class VectorSlashGame {
 
     this.state = 'DRAFTING';
     this.input.forceClear();
+    this.clearSlingshotState();
     this.loop.timeScale = 1.0;
     this.audio.setTimeScale(1.0);
     this.currentDraftChoices = choices;
+    this.renderDraftCards();
+    this.draftOverlayEl.classList.remove('hidden');
+  }
+
+  private renderDraftCards(): void {
+    const t = I18N[this.lang];
     this.draftCardsEl.innerHTML = '';
 
-    choices.forEach((upg, idx) => {
+    this.currentDraftChoices.forEach((upg, idx) => {
       const ownedCount = this.ownedUpgrades.get(upg.id) ?? 0;
+      const title = this.lang === 'zh' ? upg.nameZh : upg.name;
+      const desc = this.lang === 'zh' ? upg.descZh : upg.desc;
       const card = document.createElement('button');
       card.type = 'button';
       card.className = `draft-card rarity-${upg.rarity}`;
       card.innerHTML = `
         <div>
           <div class="card-top-row">
-            <span class="card-rarity">${upg.rarity}</span>
+            <span class="card-rarity">${t.rarity[upg.rarity]}</span>
             <span class="card-hotkey">[${idx + 1}]</span>
           </div>
-   <div class="card-name">${upg.name}</div>
-          <p class="card-desc">${upg.desc}</p>
+          <div class="card-name">${title}</div>
+          <p class="card-desc">${desc}</p>
         </div>
-        <div class="card-stack">RANK ${ownedCount + 1} / ${upg.maxStacks}</div>
+        <div class="card-stack">${t.rankLabel} ${ownedCount + 1} / ${upg.maxStacks}</div>
       `;
       card.addEventListener('click', () => this.selectUpgrade(upg));
       this.draftCardsEl.appendChild(card);
     });
-
-    this.draftOverlayEl.classList.remove('hidden');
   }
 
   private selectUpgrade(upg: UpgradeDef): void {
@@ -575,17 +701,12 @@ export class VectorSlashGame {
     this.ownedUpgrades.set(upg.id, prevStacks + 1);
     this.build = computeBuildStats(this.ownedUpgrades);
 
-    if (upg.id === 'PLATED_HULL') {
+    if (upg.id === 'AEGIS_REACTOR') {
       this.armorCharges = Math.min(
         this.build.maxArmorCharges,
         this.armorCharges + 1
       );
-    }
-    if (upg.id === 'CAPACITOR_CELL') {
-      this.focus = Math.min(this.build.focusMax, this.focus + 30);
-    }
-    if (upg.id === 'OVERDRIVE_CORE') {
-      this.focus = this.build.focusMax;
+      this.focus = Math.min(this.build.focusMax, this.focus + 25);
     }
 
     this.syncBuildPills();
@@ -599,14 +720,10 @@ export class VectorSlashGame {
 
     if (
       this.build.maxArmorCharges > 0 &&
-      nextWave % 3 === 0 &&
+      nextWave % 2 === 0 &&
       this.armorCharges < this.build.maxArmorCharges
     ) {
       this.armorCharges++;
-    }
-
-    if ((this.ownedUpgrades.get('OVERDRIVE_CORE') ?? 0) > 0) {
-      this.focus = this.build.focusMax;
     }
 
     if (nextWave === 16) {
@@ -627,8 +744,34 @@ export class VectorSlashGame {
       this.loop.triggerHitStop(0.06);
       this.addShake({ x: 0, y: -1 }, 18);
       this.spawnShockwave(this.playerPos, 195, '#00F0FF');
-      this.spawnBurst(this.playerPos, 'GLOW_CYAN', 24);
-      this.spawnFloatingText(this.playerPos, 'ARMOR BLOCK!', '#00F0FF', 28);
+    this.spawnBurst(this.playerPos, 'GLOW_CYAN', 24);
+      this.spawnFloatingText(
+        this.playerPos,
+        I18N[this.lang].armorBlockPopup,
+        '#00F0FF',
+        28
+      );
+      this.focus = Math.min(this.build.focusMax, this.focus + 50);
+
+      if (this.build.shieldNovaRadius > 0) {
+        this.spawnShockwave(
+          this.playerPos,
+          this.build.shieldNovaRadius,
+          '#FFB800'
+        );
+        for (const target of this.enemies) {
+          if (!target.alive) continue;
+          if (
+            Math.hypot(
+              target.pos.x - this.playerPos.x,
+              target.pos.y - this.playerPos.y
+            ) <=
+            this.build.shieldNovaRadius + target.radius
+          ) {
+            this.killEnemy(target, { x: 0, y: -1 }, false);
+          }
+        }
+      }
 
       this.enemies.forEach((e, idx) => {
         if (!e.alive) return;
@@ -680,9 +823,10 @@ export class VectorSlashGame {
     this.finalWaveEl.textContent = String(this.director.wave);
     this.finalComboEl.textContent = `x${this.maxCombo}`;
     this.finalKillsEl.textContent = String(this.totalRunKills);
+   const t = I18N[this.lang];
     this.finalModeEl.textContent = this.isDailyMode
-      ? `DAILY (${this.todayUtc})`
-      : 'STANDARD';
+      ? `${t.modeDaily} (${this.todayUtc})`
+      : t.modeStandard;
     this.gameoverOverlayEl.classList.remove('hidden');
   }
 
@@ -873,34 +1017,40 @@ export class VectorSlashGame {
     this.dashKills = 0;
     this.addShake(dir, 5);
 
-    if (this.build.hasSplitPhantom) {
+ if (this.build.phantomSideAngles.length > 0) {
       const baseAngle = Math.atan2(dir.y, dir.x);
-      const phantomAngle = baseAngle + (20 * Math.PI) / 180;
-      const phantomDir = {
-        x: Math.cos(phantomAngle),
-        y: Math.sin(phantomAngle),
-      };
-      const phantomStep = advanceUntilWall(
-        this.playerPos,
-        phantomDir,
-        this.build.dashMaxDist * 0.72,
-        this.bounds
-      );
-      this.resolveSweptCollisions(
-        this.playerPos,
-        phantomStep.endPos,
-        phantomDir,
-        true
-      );
-      this.spawnShockwave(phantomStep.endPos, 42, '#00F0FF');
-      const steps = 10;
-      for (let s = 0; s <= steps; s++) {
-        const t = s / steps;
-        this.trail.push({
-          x: this.playerPos.x + (phantomStep.endPos.x - this.playerPos.x) * t,
-          y: this.playerPos.y + (phantomStep.endPos.y - this.playerPos.y) * t,
-          alpha: 0.75,
-        });
+      for (const deg of this.build.phantomSideAngles) {
+        const phantomAngle = baseAngle + (deg * Math.PI) / 180;
+        const phantomDir = {
+          x: Math.cos(phantomAngle),
+          y: Math.sin(phantomAngle),
+        };
+        const phantomStep = advanceUntilWall(
+          this.playerPos,
+          phantomDir,
+          this.build.dashMaxDist * 0.78,
+          this.bounds
+        );
+        this.resolveSweptCollisions(
+          this.playerPos,
+          phantomStep.endPos,
+          phantomDir,
+          true
+        );
+        this.spawnShockwave(phantomStep.endPos, 42, '#00F0FF');
+        const steps = 10;
+        for (let s = 0; s <= steps; s++) {
+          const ratio = s / steps;
+          this.trail.push({
+            x:
+              this.playerPos.x +
+              (phantomStep.endPos.x - this.playerPos.x) * ratio,
+            y:
+              this.playerPos.y +
+              (phantomStep.endPos.y - this.playerPos.y) * ratio,
+            alpha: 0.75,
+          });
+        }
       }
     }
   }
@@ -1008,7 +1158,53 @@ export class VectorSlashGame {
     }
   }
 
-  private killEnemy(enemy: EnemyEntity, impactDir: Vec2): void {
+ private triggerArcLightning(origin: Vec2, maxTargets: number): void {
+    let currentOrigin = { ...origin };
+    const hitIds = new Set<number>();
+
+    for (let hop = 0; hop < maxTargets; hop++) {
+      let closest: EnemyEntity | null = null;
+      let bestDist = 215;
+
+      for (const candidate of this.enemies) {
+        if (!candidate.alive || hitIds.has(candidate.id)) continue;
+        const d = Math.hypot(
+          candidate.pos.x - currentOrigin.x,
+          candidate.pos.y - currentOrigin.y
+        );
+        if (d < bestDist) {
+          bestDist = d;
+          closest = candidate;
+        }
+      }
+
+      if (!closest) break;
+      hitIds.add(closest.id);
+
+      // Build jagged 4-segment lightning bolt
+      const pts: Vec2[] = [{ ...currentOrigin }];
+      for (let s = 1; s <= 3; s++) {
+        const t = s / 4;
+        const midX = currentOrigin.x + (closest.pos.x - currentOrigin.x) * t;
+        const midY = currentOrigin.y + (closest.pos.y - currentOrigin.y) * t;
+        pts.push({
+          x: midX + (Math.random() - 0.5) * 34,
+          y: midY + (Math.random() - 0.5) * 34,
+        });
+      }
+      pts.push({ ...closest.pos });
+      this.lightningArcs.push({ points: pts, life: 0.24, maxLife: 0.24 });
+
+      currentOrigin = { ...closest.pos };
+      this.killEnemy(closest, { x: 0, y: -1 }, false);
+    }
+  }
+
+  private killEnemy(
+    enemy: EnemyEntity,
+    impactDir: Vec2,
+    canChainLightning = true
+  ): void {
     if (!enemy.alive) return;
     enemy.alive = false;
     this.dashKills++;
@@ -1017,6 +1213,22 @@ export class VectorSlashGame {
     this.maxCombo = Math.max(this.maxCombo, this.combo);
 
     this.audio.playKill(this.combo, this.dashKills);
+
+    if (
+      this.build.hasChronoExecution &&
+      this.dashKills === 2 &&
+      this.chronoFreezeTimer <= 0
+    ) {
+      this.chronoFreezeTimer = 1.4;
+      this.focus = this.build.focusMax;
+      this.spawnShockwave(this.playerPos, 240, '#00F0FF');
+      this.spawnFloatingText(
+        this.playerPos,
+        I18N[this.lang].chronoFreezePopup,
+        '#00F0FF',
+        26
+      );
+    }
 
     const multiBonus =
       this.dashKills >= 2 ? 1 + this.build.multiKillScoreBonus : 1;
@@ -1055,28 +1267,10 @@ export class VectorSlashGame {
     this.spawnBurst(enemy.pos, burstSprite, 16);
     this.loop.triggerHitStop(this.dashKills > 1 ? 0.055 : 0.032);
 
-    if (this.build.hasChainOverload && this.dashKills >= 2) {
-      this.spawnShockwave(enemy.pos, 115, '#FFB800');
-      for (const other of this.enemies) {
-        if (!other.alive || other.id === enemy.id) continue;
-        if (
-          Math.hypot(other.pos.x - enemy.pos.x, other.pos.y - enemy.pos.y) <=
-          115 + other.radius
-        ) {
-          other.alive = false;
-          this.totalRunKills++;
-          const splashEarned = other.points * Math.max(1, this.combo);
-          this.score += splashEarned;
-          this.spawnFloatingText(
-            other.pos,
-            `+${splashEarned.toLocaleString()}`,
-            '#FFB800',
-            22
-          );
-          this.spawnBurst(other.pos, 'GLOW_AMBER', 10);
-        }
-      }
+    if (canChainLightning && this.build.arcLightningTargets > 0) {
+      this.triggerArcLightning(enemy.pos, this.build.arcLightningTargets);
     }
+
     if (enemy.type === 'SPLITTER') {
       const children = spawnSplitterChildren(enemy, this.playerPos);
       this.enemies.push(...children);
@@ -1121,15 +1315,105 @@ export class VectorSlashGame {
       this.dashGraceTimer > 0 ||
       this.hitInvulnTimer > 0;
 
+if (this.chronoFreezeTimer > 0) {
+      this.chronoFreezeTimer = Math.max(0, this.chronoFreezeTimer - simDt);
+    }
+    const enemySimDt = this.chronoFreezeTimer > 0 ? simDt * 0.08 : simDt;
+
     const enemyOutcome = updateEnemies(
       this.enemies,
       this.playerPos,
       PLAYER_HURT_RADIUS,
       isInvulnerable,
       this.bounds,
-      simDt
+      enemySimDt
     );
     this.anchorJamActive = enemyOutcome.anchorJamActive;
+
+    // 1. Orbital Sawblades rotation & contact shredding
+    if (this.build.orbitalBladeCount > 0) {
+      this.orbitalAngle += simDt * 4.8;
+      const orbitRadius = 56;
+      for (let b = 0; b < this.build.orbitalBladeCount; b++) {
+        const a =
+          this.orbitalAngle + (Math.PI * 2 * b) / this.build.orbitalBladeCount;
+        const bx = this.playerPos.x + Math.cos(a) * orbitRadius;
+        const by = this.playerPos.y + Math.sin(a) * orbitRadius;
+        for (const enemy of this.enemies) {
+          if (!enemy.alive || enemy.spawnGrace > 0) continue;
+          if (
+            Math.hypot(enemy.pos.x - bx, enemy.pos.y - by) <=
+            enemy.radius + 14
+          ) {
+            if (enemy.type === 'AEGIS' && enemy.shieldActive) {
+              enemy.shieldActive = false;
+              enemy.spawnGrace = 0.2;
+              this.audio.playShieldBreak();
+              this.spawnBurst(enemy.pos, 'GLOW_AMBER', 10);
+            } else {
+              this.killEnemy(enemy, { x: Math.cos(a), y: Math.sin(a) }, false);
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Lingering Rail-Lance Laser Beams
+    for (let i = this.railBeams.length - 1; i >= 0; i--) {
+      const beam = this.railBeams[i];
+      beam.life -= simDt;
+      if (beam.life <= 0) {
+        this.railBeams.splice(i, 1);
+        continue;
+      }
+      for (const enemy of this.enemies) {
+        if (!enemy.alive || enemy.spawnGrace > 0) continue;
+        if (
+          intersectSegmentCircle(
+            beam.from,
+            beam.to,
+            enemy.pos,
+            enemy.radius + 16
+          ) !== null
+        ) {
+          this.killEnemy(enemy, { x: 0, y: -1 }, false);
+        }
+      }
+    }
+
+    // 3. Void Singularity Black Holes (suction + final implosion)
+    for (let i = this.voidVortices.length - 1; i >= 0; i--) {
+      const v = this.voidVortices[i];
+      v.life -= simDt;
+      v.angle += simDt * 6.5;
+
+      for (const enemy of this.enemies) {
+        if (!enemy.alive) continue;
+        const dx = v.x - enemy.pos.x;
+        const dy = v.y - enemy.pos.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 36 && dist <= v.radius) {
+          const pull = 280 * simDt;
+          enemy.pos.x += (dx / dist) * pull;
+          enemy.pos.y += (dy / dist) * pull;
+        }
+      }
+
+      if (v.life <= 0) {
+        this.spawnShockwave({ x: v.x, y: v.y }, v.radius * 0.9, '#A855F7');
+        this.spawnBurst({ x: v.x, y: v.y }, 'GLOW_PURPLE', 18);
+        for (const enemy of this.enemies) {
+          if (!enemy.alive) continue;
+          if (
+            Math.hypot(enemy.pos.x - v.x, enemy.pos.y - v.y) <=
+            v.radius * 0.85 + enemy.radius
+          ) {
+            this.killEnemy(enemy, { x: 0, y: -1 }, false);
+          }
+        }
+        this.voidVortices.splice(i, 1);
+      }
+    }
 
     // Measure closest active threat for edge danger pulse
     let minThreatGap = Infinity;
@@ -1239,12 +1523,21 @@ export class VectorSlashGame {
           this.bounds
         );
 
-        const shieldShattered = this.resolveSweptCollisions(
+const shieldShattered = this.resolveSweptCollisions(
           this.playerPos,
           sub.endPos,
           this.dashDir,
           false
         );
+
+        if (this.build.hasRailLance) {
+          this.railBeams.push({
+            from: { ...this.playerPos },
+            to: { ...sub.endPos },
+            life: 0.55,
+            maxLife: 0.55,
+          });
+        }
 
         this.trail.push({
           x: this.playerPos.x,
@@ -1298,11 +1591,20 @@ export class VectorSlashGame {
           y: this.dashDir.y * GLIDE_INITIAL_SPEED,
         };
 
-        if (this.build.singularityPullRadius > 0) {
-          this.triggerSingularityPull(
+if (this.build.voidVortexRadius > 0) {
+          this.spawnShockwave(
             this.playerPos,
-            this.build.singularityPullRadius
+            this.build.voidVortexRadius,
+            '#A855F7'
           );
+          this.voidVortices.push({
+            x: this.playerPos.x,
+            y: this.playerPos.y,
+            radius: this.build.voidVortexRadius,
+            life: 1.3,
+            maxLife: 1.3,
+            angle: 0,
+          });
         }
 
         if (this.dashKills > 0) {
@@ -1359,7 +1661,12 @@ export class VectorSlashGame {
         this.score += 50;
 
         this.audio.playShieldBreak();
-        this.spawnFloatingText(enemy.pos, 'SHIELD BREAK +50', '#FFB800', 26);
+        this.spawnFloatingText(
+          enemy.pos,
+          I18N[this.lang].shieldBreakPopup,
+          '#FFB800',
+          26
+        );
         this.spawnShockwave(enemy.pos, 64, '#FFB800');
         this.spawnBurst(enemy.pos, 'GLOW_AMBER', 14);
         this.spawnBurst(enemy.pos, 'GLOW_CYAN', 10);
@@ -1467,6 +1774,13 @@ export class VectorSlashGame {
       p.vy *= 0.92;
     }
 
+    for (let i = this.lightningArcs.length - 1; i >= 0; i--) {
+      this.lightningArcs[i].life -= realDt;
+      if (this.lightningArcs[i].life <= 0) {
+        this.lightningArcs.splice(i, 1);
+      }
+    }
+
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
       const ft = this.floatingTexts[i];
       ft.life -= realDt;
@@ -1545,21 +1859,23 @@ export class VectorSlashGame {
   }
 
   private syncHud(): void {
+    const t = I18N[this.lang];
     const displayedBest = this.isDailyMode
       ? Math.max(this.records.dailyBestScore, this.score)
       : Math.max(this.records.highScore, this.score);
 
-    this.scoreEl.textContent = `SCORE ${this.score.toLocaleString()}`;
-    this.bestEl.textContent = `BEST ${displayedBest.toLocaleString()}`;
+    this.scoreEl.textContent = `${t.score} ${this.score.toLocaleString()}`;
+    this.bestEl.textContent = `${t.best} ${displayedBest.toLocaleString()}`;
     this.waveEl.textContent =
       this.director.wave > 15
-        ? `OVERDRIVE ${this.director.wave}`
-        : `WAVE ${this.director.wave}/15`;
-    this.comboEl.textContent = `COMBO x${this.combo}`;
+        ? `${t.overdrive} ${this.director.wave}`
+        : `${t.wave} ${this.director.wave}/15`;
+    this.comboEl.textContent = `${t.combo} x${this.combo}`;
+    const stateLabel = t.states[this.state] ?? this.state;
     this.stateEl.textContent = this.queuedHoldAim
-      ? `${this.state} [QUEUED]`
-      : this.state;
-   this.stateEl.style.color =
+      ? `${stateLabel}+`
+      : stateLabel;
+    this.stateEl.style.color =
       this.state === 'DEAD' || this.state === 'AIMING'
         ? '#FF2A54'
         : this.state === 'RECOVERING' ||
@@ -1569,11 +1885,11 @@ export class VectorSlashGame {
           : '#00F0FF';
     this.focusEl.style.transform = `scaleX(${this.focus / this.build.focusMax})`;
 
- this.muteBtnEl.textContent = this.audio.isMuted() ? 'SFX: OFF' : 'SFX: ON';
+    this.muteBtnEl.textContent = this.audio.isMuted() ? t.sfxOff : t.sfxOn;
 
     this.armorLabelEl.classList.toggle('hidden', this.armorCharges <= 0);
     if (this.armorCharges > 0) {
-      this.armorLabelEl.textContent = `ARMOR x${this.armorCharges}`;
+      this.armorLabelEl.textContent = `${t.armor} x${this.armorCharges}`;
     }
 
     this.jamBannerEl.classList.toggle('hidden', !this.anchorJamActive);
@@ -1695,6 +2011,69 @@ export class VectorSlashGame {
       this.sprites
     );
 
+    // 5b. Void Singularity Black Holes, Rail-Lance Beams & Chain Lightning
+    for (const v of this.voidVortices) {
+      const alpha = Math.min(1, v.life / 0.3);
+      ctx.save();
+      ctx.translate(v.x, v.y);
+      ctx.rotate(v.angle);
+      ctx.globalAlpha = alpha * 0.7;
+      ctx.strokeStyle = '#A855F7';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([12, 10]);
+      ctx.beginPath();
+      ctx.arc(0, 0, v.radius * 0.65, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#07090D';
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#C084FC';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const beam of this.railBeams) {
+      const ratio = Math.max(0, beam.life / beam.maxLife);
+      ctx.save();
+      ctx.globalAlpha = ratio;
+      ctx.strokeStyle = '#00F0FF';
+      ctx.lineWidth = 18 * ratio;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(beam.from.x, beam.from.y);
+      ctx.lineTo(beam.to.x, beam.to.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 5 * ratio;
+      ctx.beginPath();
+      ctx.moveTo(beam.from.x, beam.from.y);
+      ctx.lineTo(beam.to.x, beam.to.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const arc of this.lightningArcs) {
+      const ratio = Math.max(0, arc.life / arc.maxLife);
+      ctx.save();
+      ctx.globalAlpha = ratio;
+      ctx.strokeStyle = '#00F0FF';
+      ctx.shadowColor = '#00F0FF';
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      arc.points.forEach((pt, idx) => {
+        if (idx === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      });
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 6. Expanding Shockwaves
     for (const sw of this.shockwaves) {
       const progress = 1 - sw.life / sw.maxLife;
@@ -1794,6 +2173,35 @@ export class VectorSlashGame {
           ? 0.45
           : 1
       );
+    }
+
+    // 8b. Orbital Sawblades
+    if (this.state !== 'DEAD' && this.build.orbitalBladeCount > 0) {
+      const orbitRadius = 56;
+      for (let b = 0; b < this.build.orbitalBladeCount; b++) {
+        const a =
+          this.orbitalAngle + (Math.PI * 2 * b) / this.build.orbitalBladeCount;
+        const bx = this.playerPos.x + Math.cos(a) * orbitRadius;
+        const by = this.playerPos.y + Math.sin(a) * orbitRadius;
+
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(this.orbitalAngle * 2.5);
+        ctx.strokeStyle = '#00F0FF';
+        ctx.fillStyle = 'rgba(0, 240, 255, 0.25)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const r = k % 2 === 0 ? 12 : 5;
+          const sa = (Math.PI * 2 * k) / 6;
+          if (k === 0) ctx.moveTo(Math.cos(sa) * r, Math.sin(sa) * r);
+          else ctx.lineTo(Math.cos(sa) * r, Math.sin(sa) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // 9. Floating Combat Callouts
