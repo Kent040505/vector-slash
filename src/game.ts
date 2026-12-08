@@ -411,12 +411,16 @@ export class VectorSlashGame {
     this.saveCallsignBtnEl.addEventListener('click', () => {
       this.callsign = saveCallsign(this.callsignInputEl.value);
       this.callsignInputEl.value = this.callsign;
-      void this.refreshLeaderboardTable();
+      void this.syncLocalRecordsToCloud().then(() =>
+        this.refreshLeaderboardTable()
+      );
     });
     this.gameoverSubmitBtnEl.addEventListener('click', () => {
       this.callsign = saveCallsign(this.gameoverCallsignInputEl.value);
       this.callsignInputEl.value = this.callsign;
-      void this.tryUploadCurrentRun();
+      void this.tryUploadCurrentRun().then(() =>
+        this.syncLocalRecordsToCloud()
+      );
     });
     this.gameoverRankBtnEl.addEventListener('click', () => {
       this.openLeaderboard(this.isDailyMode ? 'DAILY' : 'STANDARD');
@@ -433,10 +437,14 @@ export class VectorSlashGame {
         if (e.key === 'Enter') {
           if (target === this.callsignInputEl) {
             this.callsign = saveCallsign(this.callsignInputEl.value);
-            void this.refreshLeaderboardTable();
+            void this.syncLocalRecordsToCloud().then(() =>
+              this.refreshLeaderboardTable()
+            );
           } else if (target === this.gameoverCallsignInputEl) {
             this.callsign = saveCallsign(this.gameoverCallsignInputEl.value);
-            void this.tryUploadCurrentRun();
+            void this.tryUploadCurrentRun().then(() =>
+              this.syncLocalRecordsToCloud()
+            );
           }
         }
         return;
@@ -630,7 +638,9 @@ private toggleLanguage(): void {
     }
     this.callsignInputEl.value = this.callsign;
     this.leaderboardOverlayEl.classList.remove('hidden');
-    void this.refreshLeaderboardTable();
+    void this.syncLocalRecordsToCloud().then(() =>
+      this.refreshLeaderboardTable()
+    );
 
     if (!this.unsubscribeRealtime) {
       this.unsubscribeRealtime = subscribeLeaderboard(() => {
@@ -746,6 +756,34 @@ private toggleLanguage(): void {
         : t.scoreSyncFailed;
       this.gameoverSyncStatusEl.classList.add('error');
       this.gameoverNameRowEl.classList.remove('hidden');
+    }
+  }
+
+  private async syncLocalRecordsToCloud(): Promise<void> {
+    if (!this.callsign) return;
+
+    if (this.records.highScore > 0) {
+      await submitRunScore({
+        player_name: this.callsign,
+        score: this.records.highScore,
+        wave: 1,
+        max_combo: 0,
+        kills: 0,
+        mode: 'STANDARD',
+        daily_date: null,
+      });
+    }
+
+    if (this.records.dailyBestScore > 0) {
+      await submitRunScore({
+        player_name: this.callsign,
+        score: this.records.dailyBestScore,
+        wave: 1,
+        max_combo: 0,
+        kills: 0,
+        mode: 'DAILY',
+        daily_date: this.todayUtc,
+      });
     }
   }
 
