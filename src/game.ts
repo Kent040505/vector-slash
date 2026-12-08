@@ -625,6 +625,8 @@ private toggleLanguage(): void {
 
     if (initialTab) {
       this.leaderboardTab = initialTab;
+    } else {
+      this.leaderboardTab = this.isDailyMode ? 'DAILY' : 'STANDARD';
     }
     this.callsignInputEl.value = this.callsign;
     this.leaderboardOverlayEl.classList.remove('hidden');
