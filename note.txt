@@ -8,3 +8,5 @@ npm run build // build to check if good
 
 主页，main menu功能 start了才会开始游戏，平时游戏外面的界面
 称号功能，我可以给qiqi元老称号之类的
+
+要看起来拉去后面，然后震动，然后可能好像有些粒子效果飞向后面

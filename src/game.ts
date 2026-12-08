@@ -152,6 +152,21 @@ interface AttractVector {
   color: string;
 }
 
+interface MenuSimBot {
+  x: number;
+  y: number;
+  fromX: number;
+  fromY: number;
+  targetX: number;
+  targetY: number;
+  angle: number;
+  phase: 'AIM' | 'DASH';
+  timer: number;
+  trail: { x: number; y: number; alpha: number }[];
+  sparks: { x: number; y: number; vx: number; vy: number; life: number; color: string }[];
+  rings: { x: number; y: number; radius: number; life: number; color: string }[];
+}
+
 interface XpOrb {
   x: number;
   y: number;
@@ -281,6 +296,21 @@ export class VectorSlashGame {
   private voidVortices: VoidVortex[] = [];
   private attractVectors: AttractVector[] = [];
   private attractRadarAngle = 0;
+  private menuParallax: Vec2 = { x: 0, y: 0 };
+  private menuBot: MenuSimBot = {
+    x: 420,
+    y: 320,
+    fromX: 420,
+    fromY: 320,
+    targetX: 680,
+    targetY: 240,
+    angle: 0,
+    phase: 'AIM',
+    timer: 0.7,
+    trail: [],
+    sparks: [],
+    rings: [],
+  };
   private streakBannerTimer = 0;
   private gameoverAnimTimer = 0;
   private shakeOffset: Vec2 = { x: 0, y: 0 };
@@ -324,8 +354,27 @@ export class VectorSlashGame {
   private readonly finalKillsEl = document.getElementById('final-kills')!;
   private readonly finalModeEl = document.getElementById('final-mode')!;
   private readonly restartBtnEl = document.getElementById('restart-btn')!;
+ private readonly appEl = document.getElementById('app')!;
+  private readonly mainMenuEl = document.getElementById('main-menu')!;
+  private readonly menuBgCanvas = document.getElementById(
+    'menu-bg-canvas'
+  ) as HTMLCanvasElement;
+  private readonly menuBgCtx: CanvasRenderingContext2D;
+  private readonly modeCardStandardEl =
+    document.getElementById('mode-card-standard')!;
+  private readonly modeCardDailyEl = document.getElementById('mode-card-daily')!;
+  private readonly menuCallsignBtnEl =
+    document.getElementById('menu-callsign-btn')!;
+  private readonly menuRankBtnEl = document.getElementById('menu-rank-btn')!;
+  private readonly menuLangBtnEl = document.getElementById('menu-lang-btn')!;
+  private readonly menuMuteBtnEl = document.getElementById('menu-mute-btn')!;
+  private readonly menuIntelBtnEl = document.getElementById('menu-intel-btn')!;
+  private readonly menuIntelDrawerEl =
+    document.getElementById('menu-intel-drawer')!;
+  private readonly pauseMenuBtnEl = document.getElementById('pause-menu-btn')!;
+  private readonly gameoverMenuBtnEl =
+    document.getElementById('gameover-menu-btn')!;
   private readonly pauseBtnEl = document.getElementById('pause-btn')!;
-  private readonly titleOverlayEl = document.getElementById('title-overlay')!;
   private readonly titleBestStandardEl = document.getElementById(
     'title-best-standard'
   )!;
@@ -390,8 +439,17 @@ export class VectorSlashGame {
     if (!sCtx) throw new Error('Slingshot 2D context unavailable');
     this.slingshotCtx = sCtx;
 
+    const mCtx = this.menuBgCanvas.getContext('2d');
+    if (!mCtx) throw new Error('Menu background 2D context unavailable');
+    this.menuBgCtx = mCtx;
+
     this.handleResize();
     window.addEventListener('resize', () => this.handleResize());
+    window.addEventListener('pointermove', (e) => {
+      if (this.state !== 'TITLE') return;
+      this.menuParallax.x = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 26;
+      this.menuParallax.y = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 26;
+    });
 
     this.input = new PointerInputController(canvas, LOGICAL_SIZE, 22, {
       onPointerDown: () => this.audio.unlock(),
@@ -408,6 +466,56 @@ export class VectorSlashGame {
       this.audio.unlock();
       this.audio.playUiClick();
       this.startFromTitle();
+    });
+    this.modeCardStandardEl.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playUiClick();
+      if (this.isDailyMode) {
+        this.isDailyMode = false;
+        this.resetRun(false);
+      }
+    });
+    this.modeCardDailyEl.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playUiClick();
+      if (!this.isDailyMode) {
+        this.isDailyMode = true;
+        this.resetRun(false);
+      }
+    });
+    this.menuCallsignBtnEl.addEventListener('click', () => {
+      this.audio.unlock();
+      this.openLeaderboard();
+      window.setTimeout(() => this.callsignInputEl.focus(), 50);
+    });
+    this.menuRankBtnEl.addEventListener('click', () => {
+      this.audio.unlock();
+      this.openLeaderboard();
+    });
+    this.menuLangBtnEl.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playUiClick();
+      this.toggleLanguage();
+    });
+    this.menuMuteBtnEl.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.toggleMute();
+      this.syncHud();
+    });
+    this.menuIntelBtnEl.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playUiClick();
+      this.menuIntelDrawerEl.classList.toggle('hidden');
+    });
+    this.pauseMenuBtnEl.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playUiClick();
+      this.resetRun(false);
+    });
+    this.gameoverMenuBtnEl.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playUiClick();
+      this.resetRun(false);
     });
     this.restartBtnEl.addEventListener('click', () => {
       this.audio.unlock();
@@ -585,6 +693,12 @@ export class VectorSlashGame {
     this.slingshotCanvas.width = padW * dpr;
     this.slingshotCanvas.height = padH * dpr;
     this.slingshotCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const vw = Math.max(320, window.innerWidth);
+    const vh = Math.max(480, window.innerHeight);
+    this.menuBgCanvas.width = vw * dpr;
+    this.menuBgCanvas.height = vh * dpr;
+    this.menuBgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   private toggleLanguage(): void {
@@ -614,7 +728,24 @@ export class VectorSlashGame {
     this.jamBannerEl.textContent = t.jamBanner;
     this.waveBannerEl.textContent = t.overdriveBanner;
 
+    const isZh = this.lang === 'zh';
     document.getElementById('title-kicker')!.textContent = t.titleKicker;
+    document.getElementById('menu-tagline')!.textContent = isZh
+      ? '拉弦进入子弹时间 · 折射贯穿敌群 · 融合高能武器流派'
+      : 'Pull back to bend time. Ricochet through swarms. Fuse lethal synergies.';
+    document.getElementById('mode-std-title')!.textContent = isZh
+      ? '标准协议 // STANDARD'
+      : 'STANDARD PROTOCOL';
+    document.getElementById('mode-std-desc')!.textContent = isZh
+      ? '15 波进阶试炼 + 无尽超载 · 完整技能构筑与融合'
+      : '15 Escalating Waves + Overdrive · Full Roguelite Skill Evolution';
+    document.getElementById('mode-daily-title')!.textContent = isZh
+      ? '每日种子 // DAILY SEED'
+      : 'DAILY CHALLENGE';
+    document.getElementById('mode-daily-desc')!.textContent = isZh
+      ? '全球统一种子 · 相同刷怪与技能池 · 每日天梯竞速'
+      : 'Fixed Global Seed · Identical Wave & Draft RNG · Daily Ladder';
+    document.getElementById('menu-daily-date')!.textContent = `02 // ${this.todayUtc}`;
     document.getElementById('title-best-standard-lbl')!.textContent =
       t.titleBestStandard;
     document.getElementById('title-best-daily-lbl')!.textContent =
@@ -631,7 +762,14 @@ export class VectorSlashGame {
       t.briefingThreatsTag;
     document.getElementById('brief-threat-desc')!.innerHTML =
       t.briefingThreatsDesc;
-    this.startBtnEl.textContent = t.startBtn;
+    document.getElementById('start-btn-text')!.textContent = isZh
+      ? '开始出击'
+      : 'LAUNCH OPERATION';
+    this.menuIntelBtnEl.textContent = isZh ? '战斗指南 [?]' : 'TACTICAL INTEL [?]';
+    this.menuRankBtnEl.textContent = t.rankBtn;
+    this.menuLangBtnEl.textContent = t.langBtn;
+    this.pauseMenuBtnEl.textContent = isZh ? '返回主菜单' : 'MAIN MENU';
+    this.gameoverMenuBtnEl.textContent = isZh ? '返回主菜单' : 'MAIN MENU';
 
     document.getElementById('pause-kicker')!.textContent = t.pauseKicker;
     document.getElementById('pause-title')!.textContent = t.pauseTitle;
@@ -852,12 +990,6 @@ export class VectorSlashGame {
     this.resetRun(!stayOnTitle);
   }
 
-  private startFromTitle(): void {
-    if (this.state !== 'TITLE') return;
-    this.titleOverlayEl.classList.add('hidden');
-    this.state = 'IDLE';
-  }
-
   private togglePause(): void {
     if (this.state === 'PAUSED') {
       this.resumeGame();
@@ -993,8 +1125,12 @@ export class VectorSlashGame {
     );
     this.titleBestDailyEl.title = formatExactScore(this.records.dailyBestScore);
 
-    this.titleOverlayEl.classList.toggle('hidden', autoStart);
+    this.mainMenuEl.classList.toggle('hidden', autoStart);
+    this.appEl.classList.toggle('hidden', !autoStart);
     this.pauseOverlayEl.classList.add('hidden');
+    if (autoStart) {
+      this.handleResize();
+    }
     this.draftOverlayEl.classList.add('hidden');
     this.gameoverOverlayEl.classList.add('hidden');
     this.newRecordBadgeEl.classList.add('hidden');
@@ -1101,6 +1237,7 @@ export class VectorSlashGame {
 
   private syncSeedButton(): void {
     const t = I18N[this.lang];
+    const isZh = this.lang === 'zh';
     if (this.isDailyMode) {
       this.seedModeBtnEl.textContent = `${t.modeDaily} (${this.todayUtc.slice(5)})`;
       this.seedModeBtnEl.classList.add('daily-active');
@@ -1108,7 +1245,28 @@ export class VectorSlashGame {
       this.seedModeBtnEl.textContent = t.modeStandard;
       this.seedModeBtnEl.classList.remove('daily-active');
     }
+    this.modeCardStandardEl.classList.toggle('active', !this.isDailyMode);
+    this.modeCardDailyEl.classList.toggle('active', this.isDailyMode);
+    document.getElementById('mode-std-badge')!.textContent = !this.isDailyMode
+      ? isZh
+        ? '已选模式'
+        : 'SELECTED'
+      : 'STANDARD';
+    document.getElementById('mode-daily-badge')!.textContent = this.isDailyMode
+      ? isZh
+        ? '已选模式'
+        : 'SELECTED'
+      : 'SEEDED';
   }
+
+  private startFromTitle(): void {
+    if (this.state !== 'TITLE') return;
+    this.mainMenuEl.classList.add('hidden');
+    this.appEl.classList.remove('hidden');
+    this.state = 'IDLE';
+    this.handleResize();
+  }
+
 
   private syncBuildPills(): void {
   this.buildPillsEl.innerHTML = '';
@@ -2627,13 +2785,105 @@ if (this.build.orbitalBladeCount > 0) {
     }
 
     if (this.state === 'TITLE') {
-      this.attractRadarAngle += realDt * 0.75;
+      const vw = Math.max(320, window.innerWidth);
+      const vh = Math.max(480, window.innerHeight);
+      this.attractRadarAngle += realDt * 0.65;
+
       for (const v of this.attractVectors) {
         v.x += v.vx * realDt;
         v.y += v.vy * realDt;
         v.angle += v.spin * realDt;
-        if (v.x < 40 || v.x > LOGICAL_SIZE - 40) v.vx *= -1;
-        if (v.y < 40 || v.y > LOGICAL_SIZE - 40) v.vy *= -1;
+        if (v.x < 30) { v.x = 30; v.vx = Math.abs(v.vx); }
+        if (v.x > vw - 30) { v.x = vw - 30; v.vx = -Math.abs(v.vx); }
+        if (v.y < 30) { v.y = 30; v.vy = Math.abs(v.vy); }
+        if (v.y > vh - 30) { v.y = vh - 30; v.vy = -Math.abs(v.vy); }
+      }
+
+      const bot = this.menuBot;
+      bot.timer -= realDt;
+
+      if (bot.phase === 'AIM') {
+        bot.angle = Math.atan2(bot.targetY - bot.y, bot.targetX - bot.x);
+        if (bot.timer <= 0) {
+          bot.phase = 'DASH';
+          bot.timer = 0.22;
+          bot.fromX = bot.x;
+          bot.fromY = bot.y;
+          bot.rings.push({
+            x: bot.x,
+            y: bot.y,
+            radius: 10,
+            life: 0.45,
+            color: '#00F0FF',
+          });
+        }
+      } else {
+        const p = Math.min(1, 1 - bot.timer / 0.22);
+        const eased = 1 - Math.pow(1 - p, 3);
+        bot.x = bot.fromX + (bot.targetX - bot.fromX) * eased;
+        bot.y = bot.fromY + (bot.targetY - bot.fromY) * eased;
+        bot.trail.push({ x: bot.x, y: bot.y, alpha: 0.9 });
+
+        if (bot.timer <= 0) {
+          bot.rings.push({
+            x: bot.x,
+            y: bot.y,
+            radius: 14,
+            life: 0.55,
+            color: '#FFB800',
+          });
+          for (let s = 0; s < 14; s++) {
+            const a = (Math.PI * 2 * s) / 14 + Math.random() * 0.3;
+            const spd = 120 + Math.random() * 240;
+            bot.sparks.push({
+              x: bot.x,
+              y: bot.y,
+              vx: Math.cos(a) * spd,
+              vy: Math.sin(a) * spd,
+              life: 0.45 + Math.random() * 0.25,
+              color: s % 3 === 0 ? '#FFB800' : '#00F0FF',
+            });
+          }
+
+          const picked =
+            this.attractVectors[
+              Math.floor(Math.random() * this.attractVectors.length)
+            ];
+          if (picked) {
+            bot.targetX = Math.max(120, Math.min(vw - 90, picked.x));
+            bot.targetY = Math.max(100, Math.min(vh - 100, picked.y));
+            picked.x = Math.random() * (vw - 80) + 40;
+            picked.y = Math.random() * (vh - 80) + 40;
+          } else {
+            bot.targetX = vw * (0.45 + Math.random() * 0.45);
+            bot.targetY = vh * (0.2 + Math.random() * 0.6);
+          }
+          bot.phase = 'AIM';
+          bot.timer = 0.65;
+        }
+      }
+
+      for (let i = bot.trail.length - 1; i >= 0; i--) {
+        bot.trail[i].alpha -= realDt * 2.4;
+        if (bot.trail[i].alpha <= 0) bot.trail.splice(i, 1);
+      }
+      for (let i = bot.sparks.length - 1; i >= 0; i--) {
+        const sp = bot.sparks[i];
+        sp.life -= realDt;
+        if (sp.life <= 0) {
+          bot.sparks.splice(i, 1);
+          continue;
+        }
+        sp.x += sp.vx * realDt;
+        sp.y += sp.vy * realDt;
+        sp.vx *= 0.93;
+        sp.vy *= 0.93;
+      }
+      for (let i = bot.rings.length - 1; i >= 0; i--) {
+        const rg = bot.rings[i];
+        rg.life -= realDt;
+        rg.radius += 190 * realDt;
+        if (rg.life <= 0) bot.rings.splice(i, 1);
       }
     }
 
@@ -2807,7 +3057,12 @@ if (this.build.orbitalBladeCount > 0) {
       this.bossHudEl.classList.add('hidden');
     }
 
-    this.muteBtnEl.textContent = this.audio.isMuted() ? t.sfxOff : t.sfxOn;
+    const sfxLabel = this.audio.isMuted() ? t.sfxOff : t.sfxOn;
+    this.muteBtnEl.textContent = sfxLabel;
+    this.menuMuteBtnEl.textContent = sfxLabel;
+    const pilotName = this.callsign || (this.lang === 'zh' ? '游客' : 'GUEST');
+    this.menuCallsignBtnEl.textContent =
+      this.lang === 'zh' ? `代号: ${pilotName}` : `PILOT: ${pilotName}`;
 
     this.armorLabelEl.classList.toggle('hidden', this.armorCharges <= 0);
     if (this.armorCharges > 0) {
@@ -3335,7 +3590,132 @@ if (this.build.orbitalBladeCount > 0) {
 
     ctx.restore();
 
+    if (this.state === 'TITLE') {
+      this.renderMenuBackground();
+      return;
+    }
+
     this.renderSlingshotPad();
+  }
+
+  private renderMenuBackground(): void {
+    const mCtx = this.menuBgCtx;
+    const vw = Math.max(320, window.innerWidth);
+    const vh = Math.max(480, window.innerHeight);
+
+    mCtx.fillStyle = '#05070c';
+    mCtx.fillRect(0, 0, vw, vh);
+
+    mCtx.save();
+    mCtx.translate(this.menuParallax.x, this.menuParallax.y);
+
+    // 1. 战术网格与交点十字准星
+    const step = 64;
+    mCtx.strokeStyle = 'rgba(26, 38, 58, 0.42)';
+    mCtx.lineWidth = 1;
+    for (let x = -step; x <= vw + step; x += step) {
+      mCtx.beginPath();
+      mCtx.moveTo(x, -step);
+      mCtx.lineTo(x, vh + step);
+      mCtx.stroke();
+    }
+    for (let y = -step; y <= vh + step; y += step) {
+      mCtx.beginPath();
+      mCtx.moveTo(-step, y);
+      mCtx.lineTo(vw + step, y);
+      mCtx.stroke();
+    }
+
+    // 2. 右侧巨型雷达扫描环
+    const radarX = vw * 0.72;
+    const radarY = vh * 0.48;
+    const radarR = Math.min(vw, vh) * 0.34;
+    mCtx.strokeStyle = 'rgba(0, 240, 255, 0.11)';
+    mCtx.lineWidth = 1.5;
+    mCtx.beginPath();
+    mCtx.arc(radarX, radarY, radarR, 0, Math.PI * 2);
+    mCtx.stroke();
+    mCtx.beginPath();
+    mCtx.arc(radarX, radarY, radarR * 0.58, 0, Math.PI * 2);
+    mCtx.stroke();
+
+    mCtx.beginPath();
+    mCtx.moveTo(radarX, radarY);
+    mCtx.lineTo(
+      radarX + Math.cos(this.attractRadarAngle) * radarR,
+      radarY + Math.sin(this.attractRadarAngle) * radarR
+    );
+    mCtx.stroke();
+
+    // 3. 游弋的多边形敌群
+    for (const v of this.attractVectors) {
+      mCtx.save();
+      mCtx.translate(v.x, v.y);
+      mCtx.rotate(v.angle);
+      mCtx.strokeStyle = v.color;
+      mCtx.globalAlpha = 0.52;
+      mCtx.lineWidth = 1.8;
+      mCtx.beginPath();
+      mCtx.moveTo(v.size, 0);
+      mCtx.lineTo(-v.size * 0.75, v.size * 0.68);
+      mCtx.lineTo(-v.size * 0.42, 0);
+      mCtx.lineTo(-v.size * 0.75, -v.size * 0.68);
+      mCtx.closePath();
+      mCtx.stroke();
+      mCtx.restore();
+    }
+
+    // 4. AI 猎手自动弹射轨迹、瞄准虚线与斩击火花
+    const bot = this.menuBot;
+    for (const tr of bot.trail) {
+      mCtx.fillStyle = `rgba(0, 240, 255, ${tr.alpha * 0.28})`;
+      mCtx.beginPath();
+      mCtx.arc(tr.x, tr.y, 12 * tr.alpha, 0, Math.PI * 2);
+      mCtx.fill();
+    }
+
+    if (bot.phase === 'AIM') {
+      mCtx.save();
+      mCtx.setLineDash([8, 8]);
+      mCtx.strokeStyle = 'rgba(255, 184, 0, 0.55)';
+      mCtx.lineWidth = 2;
+      mCtx.beginPath();
+      mCtx.moveTo(bot.x, bot.y);
+      mCtx.lineTo(bot.targetX, bot.targetY);
+      mCtx.stroke();
+      mCtx.restore();
+    }
+
+    for (const rg of bot.rings) {
+      mCtx.strokeStyle = rg.color;
+      mCtx.globalAlpha = Math.max(0, rg.life * 1.6);
+      mCtx.lineWidth = 2;
+      mCtx.beginPath();
+      mCtx.arc(rg.x, rg.y, rg.radius, 0, Math.PI * 2);
+      mCtx.stroke();
+    }
+    mCtx.globalAlpha = 1;
+
+    for (const sp of bot.sparks) {
+      mCtx.fillStyle = sp.color;
+      mCtx.globalAlpha = Math.min(1, sp.life * 2);
+      mCtx.fillRect(sp.x - 2, sp.y - 2, 4, 4);
+    }
+    mCtx.globalAlpha = 1;
+
+    // 渲染主菜单背景上的猎手战机本体
+    this.sprites.drawCentered(
+      mCtx,
+      'PLAYER_CYAN',
+      bot.x,
+      bot.y,
+      bot.angle,
+      bot.phase === 'DASH' ? 1.45 : 1.05,
+      bot.phase === 'DASH' ? 0.68 : 1.05,
+      0.95
+    );
+
+    mCtx.restore();
   }
 
   private renderSlingshotPad(): void {

@@ -9,7 +9,131 @@
     <title>VECTOR SLASH</title>
   </head>
   <body>
-    <div id="app">
+    <!-- Full-Screen Dynamic Main Menu -->
+    <section id="main-menu" class="main-menu">
+      <canvas id="menu-bg-canvas"></canvas>
+      <div class="menu-vignette" aria-hidden="true"></div>
+
+      <div class="menu-shell">
+        <!-- Top System Utility Bar -->
+        <header class="menu-topbar">
+          <div class="menu-sys-badge">
+            <span class="live-dot"></span>
+            <span id="menu-sys-text">VECTOR ENGINE // LIVE SIMULATION</span>
+          </div>
+
+          <div class="menu-top-actions">
+            <button id="menu-callsign-btn" type="button" class="hud-btn">
+              PILOT: GUEST
+            </button>
+            <button id="menu-rank-btn" type="button" class="hud-btn rank-highlight">
+              RANK
+            </button>
+            <button id="menu-lang-btn" type="button" class="hud-btn">
+              EN / 中文
+            </button>
+            <button id="menu-mute-btn" type="button" class="hud-btn">
+              SFX: ON
+            </button>
+          </div>
+        </header>
+
+        <!-- Center Hero & Mode Selector -->
+        <div class="menu-hero">
+          <div id="title-kicker" class="menu-kicker">
+            KINETIC SLINGSHOT // VECTOR ARENA
+          </div>
+          <h1 class="menu-title">
+            <span class="title-solid">VECTOR</span>
+            <span class="title-outline">SLASH</span>
+          </h1>
+          <p id="menu-tagline" class="menu-tagline">
+            Pull back to bend time. Ricochet through swarms. Fuse lethal synergies.
+          </p>
+
+          <!-- Tactical Mode Selector Cards -->
+          <div class="mode-grid" role="radiogroup" aria-label="Game Mode">
+            <button
+              id="mode-card-standard"
+              type="button"
+              class="mode-card active"
+            >
+              <div class="mode-card-top">
+                <span class="mode-code">01 // ENDLESS</span>
+                <span id="mode-std-badge" class="mode-active-tag">SELECTED</span>
+              </div>
+              <div id="mode-std-title" class="mode-card-title">
+                STANDARD PROTOCOL
+              </div>
+              <p id="mode-std-desc" class="mode-card-desc">
+                15 Escalating Waves + Overdrive · Full Roguelite Skill Evolution
+              </p>
+              <div class="mode-card-foot">
+                <span id="title-best-standard-lbl">ALL-TIME BEST</span>
+                <strong id="title-best-standard">0</strong>
+              </div>
+            </button>
+
+            <button
+              id="mode-card-daily"
+              type="button"
+              class="mode-card"
+            >
+              <div class="mode-card-top">
+                <span id="menu-daily-date" class="mode-code amber">02 // UTC DAILY</span>
+                <span id="mode-daily-badge" class="mode-active-tag">SEEDED</span>
+              </div>
+              <div id="mode-daily-title" class="mode-card-title">
+                DAILY CHALLENGE
+              </div>
+              <p id="mode-daily-desc" class="mode-card-desc">
+                Fixed Global Seed · Identical Wave &amp; Draft RNG · Daily Ladder
+              </p>
+              <div class="mode-card-foot">
+                <span id="title-best-daily-lbl">TODAY BEST</span>
+                <strong id="title-best-daily" class="accent-amber">0</strong>
+              </div>
+            </button>
+          </div>
+
+          <!-- Primary Launch & Intel Actions -->
+          <div class="menu-cta-row">
+            <button id="start-btn" type="button" class="launch-btn">
+              <span id="start-btn-text">LAUNCH OPERATION</span>
+              <span class="launch-arrow">▶</span>
+            </button>
+            <button id="menu-intel-btn" type="button" class="intel-toggle-btn">
+              TACTICAL INTEL [?]
+            </button>
+          </div>
+        </div>
+
+        <!-- Bottom Collapsible Tactical Intel Strip -->
+        <div id="menu-intel-drawer" class="menu-intel-grid">
+          <div class="intel-cell">
+            <span id="brief-ctrl-tag" class="briefing-tag cyan">SLINGSHOT CONTROLS</span>
+            <p id="brief-ctrl-desc">
+              <strong>Pull back</strong> inside the bottom pad to enter bullet-time &amp; aim opposite. <strong>Release</strong> to launch.
+            </p>
+          </div>
+          <div class="intel-cell">
+            <span id="brief-aegis-tag" class="briefing-tag amber">AEGIS SHIELD</span>
+            <p id="brief-aegis-desc">
+              Frontal slashes <strong>shatter</strong> amber shields in 1 hit with zero stun; wall-bank behind to finish.
+            </p>
+          </div>
+          <div class="intel-cell">
+            <span id="brief-threat-tag" class="briefing-tag purple">HOSTILE MATRIX</span>
+            <p id="brief-threat-desc">
+              <strong>Sniper</strong> locks lasers. <strong>Splitter</strong> divides on death. <strong>Anchor</strong> jams slow-mo inside its ring.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Active Gameplay View -->
+    <div id="app" class="hidden">
       <!-- Top HUD -->
       <header class="hud-bar">
         <div class="hud-group">
@@ -24,7 +148,7 @@
         </div>
 
         <div class="hud-group hud-controls">
-          <span id="state-label" class="hud-state">TITLE</span>
+          <span id="state-label" class="hud-state">IDLE</span>
           <button id="rank-btn" type="button" class="hud-btn rank-highlight" title="Live Leaderboard">
             RANK
           </button>
@@ -44,35 +168,35 @@
       </header>
 
       <!-- Focus & XP Gauges -->
-   <div class="focus-track" title="Focus Gauge (Consumed while aiming)">
-     <div id="focus-fill" class="focus-fill"></div>
-   </div>
-   <div class="xp-bar-row">
-     <span id="level-label" class="xp-level-tag">LVL 1</span>
-     <div class="xp-track">
-       <div id="xp-fill" class="xp-fill"></div>
-     </div>
-     <span id="xp-text" class="xp-num-tag">0 / 55 XP</span>
-   </div>
+      <div class="focus-track" title="Focus Gauge (Consumed while aiming)">
+        <div id="focus-fill" class="focus-fill"></div>
+      </div>
+      <div class="xp-bar-row">
+        <span id="level-label" class="xp-level-tag">LVL 1</span>
+        <div class="xp-track">
+          <div id="xp-fill" class="xp-fill"></div>
+        </div>
+        <span id="xp-text" class="xp-num-tag">0 / 55 XP</span>
+      </div>
 
-   <!-- Arena Stage -->
+      <!-- Arena Stage -->
       <main class="arena-shell">
         <canvas id="game-canvas"></canvas>
         <div class="arena-scanlines" aria-hidden="true"></div>
         <div id="danger-vignette" class="danger-vignette" aria-hidden="true"></div>
 
-     <!-- Boss Health Bar HUD -->
-     <div id="boss-hud" class="boss-hud hidden">
-       <div class="boss-hud-top">
-         <span id="boss-name-lbl" class="boss-name">WARDEN CORE</span>
-         <span id="boss-hp-lbl" class="boss-hp-text">6 / 6</span>
-       </div>
-       <div class="boss-hp-track">
-         <div id="boss-hp-fill" class="boss-hp-fill"></div>
-       </div>
-     </div>
+        <!-- Boss Health Bar HUD -->
+        <div id="boss-hud" class="boss-hud hidden">
+          <div class="boss-hud-top">
+            <span id="boss-name-lbl" class="boss-name">WARDEN CORE</span>
+            <span id="boss-hp-lbl" class="boss-hp-text">6 / 6</span>
+          </div>
+          <div class="boss-hp-track">
+            <div id="boss-hp-fill" class="boss-hp-fill"></div>
+          </div>
+        </div>
 
-     <!-- Dynamic Alert & Streak Banners -->
+        <!-- Dynamic Alert & Streak Banners -->
         <div id="streak-banner" class="streak-banner hidden">
           DOUBLE SLASH!
         </div>
@@ -82,109 +206,6 @@
         <div id="wave-banner" class="alert-banner alert-amber hidden">
           OVERDRIVE UNLOCKED — ENDLESS ESCALATION
         </div>
-
-        <!-- Title / Briefing Overlay -->
-        <section id="title-overlay" class="modal-overlay">
-          <div class="modal-panel">
-            <div id="title-kicker" class="modal-kicker">TACTICAL VECTOR ARENA</div>
-            <h1 class="modal-title glow-cyan">VECTOR SLASH</h1>
-
-            <div class="record-strip">
-              <div>
-                <span id="title-best-standard-lbl" class="record-label">STANDARD BEST</span>
-                <strong id="title-best-standard" class="record-value">0</strong>
-              </div>
-              <div>
-                <span id="title-best-daily-lbl" class="record-label">DAILY BEST</span>
-                <strong id="title-best-daily" class="record-value accent-amber">0</strong>
-              </div>
-            </div>
-
-            <div class="briefing-grid">
-              <div class="briefing-item">
-                <span id="brief-ctrl-tag" class="briefing-tag cyan">SLINGSHOT CONTROLS</span>
-                <p id="brief-ctrl-desc"><strong>Pull back</strong> inside the bottom pad to enter bullet-time &amp; aim opposite. <strong>Release</strong> to launch. Release in center ring to cancel.</p>
-              </div>
-              <div class="briefing-item">
-                <span id="brief-aegis-tag" class="briefing-tag amber">AEGIS SHIELD</span>
-                <p id="brief-aegis-desc">Frontal slashes <strong>shatter</strong> the amber shield in 1 hit with zero stun; follow up or wall-bank behind it to finish.</p>
-              </div>
-              <div class="briefing-item">
-                <span id="brief-threat-tag" class="briefing-tag purple">THREATS</span>
-                <p id="brief-threat-desc"><strong>Sniper</strong> locks a laser beam. <strong>Splitter</strong> divides into two fast shards. <strong>Anchor</strong> jams slow-mo inside its ring.</p>
-              </div>
-            </div>
-
-            <button id="start-btn" type="button" class="primary-btn">
-              INITIATE RUN
-            </button>
-          </div>
-        </section>
-
-        <!-- Real-Time Leaderboard Modal -->
-        <section id="leaderboard-overlay" class="modal-overlay hidden">
-          <div class="modal-panel wide-panel">
-            <div class="modal-header-row">
-              <div>
-                <div id="rank-kicker" class="modal-kicker">GLOBAL TELEMETRY · REAL-TIME SYNC</div>
-                <h2 id="rank-title" class="modal-title">LEADERBOARD</h2>
-              </div>
-              <span class="live-pill">
-                <span class="live-dot"></span>
-                <span id="live-badge-lbl">LIVE</span>
-              </span>
-            </div>
-
-            <!-- Player Callsign Editor -->
-            <div class="callsign-bar">
-              <span id="callsign-lbl" class="callsign-label">CALLSIGN</span>
-              <input
-                id="callsign-input"
-                type="text"
-                maxlength="16"
-                placeholder="ENTER NAME (MAX 16)"
-                autocomplete="off"
-              />
-              <button id="save-callsign-btn" type="button" class="hud-btn accent-btn">
-                SAVE
-              </button>
-            </div>
-
-            <!-- Daily vs All-Time Tabs -->
-            <div class="tab-strip">
-              <button id="tab-daily-btn" type="button" class="tab-btn active">
-                DAILY SEED
-              </button>
-              <button id="tab-standard-btn" type="button" class="tab-btn">
-                ALL-TIME
-              </button>
-            </div>
-
-            <!-- Top 10 Table -->
-            <div class="rank-table-wrap">
-              <table class="rank-table">
-                <thead>
-                  <tr>
-                    <th id="col-rank">#</th>
-                    <th id="col-player">PILOT</th>
-                    <th id="col-score">SCORE</th>
-                    <th id="col-wave">WAVE</th>
-                    <th id="col-combo">COMBO</th>
-                  </tr>
-                </thead>
-                <tbody id="rank-tbody">
-                  <tr>
-                    <td colspan="5" class="rank-empty">SYNCING TELEMETRY...</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <button id="close-leaderboard-btn" type="button" class="secondary-btn">
-              CLOSE
-            </button>
-          </div>
-        </section>
 
         <!-- Anti-Exploit Blur Pause Overlay -->
         <section id="pause-overlay" class="modal-overlay pause-blur hidden">
@@ -216,6 +237,9 @@
               </button>
               <button id="pause-restart-btn" type="button" class="secondary-btn danger-btn">
                 ABORT &amp; RESTART [R]
+              </button>
+              <button id="pause-menu-btn" type="button" class="secondary-btn">
+                MAIN MENU
               </button>
             </div>
           </div>
@@ -296,6 +320,9 @@
               <button id="gameover-share-btn" type="button" class="secondary-btn">
                 SHARE RUN
               </button>
+              <button id="gameover-menu-btn" type="button" class="secondary-btn">
+                MAIN MENU
+              </button>
               <button id="restart-btn" type="button" class="primary-btn">
                 REDEPLOY
               </button>
@@ -320,6 +347,71 @@
         </div>
       </footer>
     </div>
+
+    <!-- Shared Real-Time Leaderboard Modal (Accessible from Main Menu & In-Game) -->
+    <section id="leaderboard-overlay" class="modal-overlay hidden">
+      <div class="modal-panel wide-panel">
+        <div class="modal-header-row">
+          <div>
+            <div id="rank-kicker" class="modal-kicker">GLOBAL TELEMETRY · REAL-TIME SYNC</div>
+            <h2 id="rank-title" class="modal-title">LEADERBOARD</h2>
+          </div>
+          <span class="live-pill">
+            <span class="live-dot"></span>
+            <span id="live-badge-lbl">LIVE</span>
+          </span>
+        </div>
+
+        <!-- Player Callsign Editor -->
+        <div class="callsign-bar">
+          <span id="callsign-lbl" class="callsign-label">CALLSIGN</span>
+          <input
+            id="callsign-input"
+            type="text"
+            maxlength="16"
+            placeholder="ENTER NAME (MAX 16)"
+            autocomplete="off"
+          />
+          <button id="save-callsign-btn" type="button" class="hud-btn accent-btn">
+            SAVE
+          </button>
+        </div>
+
+        <!-- Daily vs All-Time Tabs -->
+        <div class="tab-strip">
+          <button id="tab-daily-btn" type="button" class="tab-btn active">
+            DAILY SEED
+          </button>
+          <button id="tab-standard-btn" type="button" class="tab-btn">
+            ALL-TIME
+          </button>
+        </div>
+
+        <!-- Top 10 Table -->
+        <div class="rank-table-wrap">
+          <table class="rank-table">
+            <thead>
+              <tr>
+                <th id="col-rank">#</th>
+                <th id="col-player">PILOT</th>
+                <th id="col-score">SCORE</th>
+                <th id="col-wave">WAVE</th>
+                <th id="col-combo">COMBO</th>
+              </tr>
+            </thead>
+            <tbody id="rank-tbody">
+              <tr>
+                <td colspan="5" class="rank-empty">SYNCING TELEMETRY...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <button id="close-leaderboard-btn" type="button" class="secondary-btn">
+          CLOSE
+        </button>
+      </div>
+    </section>
 
     <script type="module" src="/src/main.ts"></script>
   </body>
