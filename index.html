@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VECTOR SLASH</title>
+  </head>
+  <body>
+    <div id="app">
+      <!-- Top HUD -->
+      <header class="hud-bar">
+        <div class="hud-group">
+          <span id="score-label" class="hud-stat">SCORE 0</span>
+          <span id="best-label" class="hud-stat muted">BEST 0</span>
+        </div>
+
+        <div class="hud-group">
+          <span id="wave-label" class="hud-stat accent-cyan">WAVE 1/15</span>
+          <span id="combo-label" class="hud-stat accent-amber">COMBO x0</span>
+          <span id="armor-label" class="hud-pill hidden">ARMOR x0</span>
+        </div>
+
+        <div class="hud-group">
+          <span id="state-label" class="hud-state">TITLE</span>
+          <button id="seed-mode-btn" type="button" class="hud-btn">
+            MODE: STANDARD
+          </button>
+          <button id="pause-btn" type="button" class="hud-btn" title="Pause [Esc / P]">
+            PAUSE [ESC]
+          </button>
+        </div>
+      </header>
+
+      <!-- Focus Gauge -->
+      <div class="focus-track" title="Focus Gauge (Consumed while aiming)">
+        <div id="focus-fill" class="focus-fill"></div>
+      </div>
+
+      <!-- Arena Stage -->
+      <main class="arena-shell">
+        <canvas id="game-canvas"></canvas>
+
+        <!-- Dynamic Alert Banners -->
+        <div id="jam-banner" class="alert-banner alert-danger hidden">
+          ANCHOR FIELD: BULLET-TIME JAMMED
+        </div>
+        <div id="wave-banner" class="alert-banner alert-amber hidden">
+          OVERDRIVE UNLOCKED — ENDLESS ESCALATION
+        </div>
+
+        <!-- Title / Briefing Overlay -->
+        <section id="title-overlay" class="modal-overlay">
+          <div class="modal-panel">
+            <div class="modal-kicker">TACTICAL VECTOR ARENA</div>
+            <h1 class="modal-title">VECTOR SLASH</h1>
+
+            <div class="record-strip">
+              <div>
+                <span class="record-label">STANDARD BEST</span>
+                <strong id="title-best-standard" class="record-value">0</strong>
+              </div>
+              <div>
+                <span class="record-label">DAILY BEST</span>
+                <strong id="title-best-daily" class="record-value accent-amber">0</strong>
+              </div>
+            </div>
+
+            <div class="briefing-grid">
+              <div class="briefing-item">
+                <span class="briefing-tag cyan">CONTROLS</span>
+                <p><strong>Hold</strong> to enter bullet-time &amp; aim. <strong>Release</strong> to dash-slice. <strong>Right-Click</strong> cancels aim. <strong>[C]</strong> toggles Direct / Tether aim.</p>
+              </div>
+              <div class="briefing-item">
+                <span class="briefing-tag amber">AEGIS SHIELD</span>
+                <p>Frontal slashes <strong>shatter</strong> the amber shield in 1 hit with zero stun; follow up or wall-bank behind it to finish.</p>
+              </div>
+              <div class="briefing-item">
+                <span class="briefing-tag purple">THREATS</span>
+                <p><strong>Sniper</strong> locks a laser beam. <strong>Splitter</strong> divides into two fast shards. <strong>Anchor</strong> jams slow-mo inside its ring.</p>
+              </div>
+            </div>
+
+            <button id="start-btn" type="button" class="primary-btn">
+              INITIATE RUN [SPACE / CLICK]
+            </button>
+          </div>
+        </section>
+
+        <!-- Anti-Exploit Blur Pause Overlay -->
+        <section id="pause-overlay" class="modal-overlay pause-blur hidden">
+          <div class="modal-panel compact-panel">
+            <div class="modal-kicker">SIMULATION SUSPENDED</div>
+            <h2 class="modal-title">PAUSED</h2>
+
+            <div class="stats-grid three-col">
+              <div class="stat-box">
+                <span>WAVE</span>
+                <strong id="pause-wave">1</strong>
+              </div>
+              <div class="stat-box">
+                <span>SCORE</span>
+                <strong id="pause-score">0</strong>
+              </div>
+              <div class="stat-box">
+                <span>COMBO</span>
+                <strong id="pause-combo">x0</strong>
+              </div>
+            </div>
+
+            <div class="pause-actions">
+              <button id="resume-btn" type="button" class="primary-btn">
+                RESUME [ESC / P]
+              </button>
+              <button id="pause-mute-btn" type="button" class="secondary-btn">
+                AUDIO: ON [M]
+              </button>
+              <button id="pause-restart-btn" type="button" class="secondary-btn danger-btn">
+                ABORT &amp; RESTART [R]
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Wave Upgrade Draft Overlay -->
+        <section id="draft-overlay" class="modal-overlay hidden">
+          <div class="modal-panel wide-panel">
+            <div class="modal-kicker">WAVE CLEARED · SELECT AUGMENT</div>
+            <h2 class="modal-title">SYSTEM UPGRADE</h2>
+            <div id="draft-cards" class="draft-grid"></div>
+          </div>
+        </section>
+
+        <!-- Game Over Overlay -->
+        <section id="gameover-overlay" class="modal-overlay hidden">
+          <div class="modal-panel">
+            <div id="new-record-badge" class="record-badge hidden">
+              NEW HIGH SCORE
+            </div>
+            <div class="modal-kicker">CONTAINMENT BREACHED</div>
+            <h2 class="modal-title danger-text">SYSTEM OFFLINE</h2>
+
+            <div class="stats-grid">
+              <div class="stat-box">
+                <span>FINAL SCORE</span>
+                <strong id="final-score">0</strong>
+              </div>
+              <div class="stat-box">
+                <span>WAVE REACHED</span>
+                <strong id="final-wave">1</strong>
+              </div>
+              <div class="stat-box">
+                <span>MAX COMBO</span>
+                <strong id="final-combo">x0</strong>
+              </div>
+              <div class="stat-box">
+                <span>HOSTILES CUT</span>
+                <strong id="final-kills">0</strong>
+              </div>
+            </div>
+            <div class="run-mode-footer">
+              SEED PROTOCOL: <span id="final-mode">STANDARD</span>
+            </div>
+
+            <button id="restart-btn" type="button" class="primary-btn">
+              REDEPLOY [SPACE / CLICK]
+            </button>
+          </div>
+        </section>
+      </main>
+
+      <!-- Bottom Build & Controls Bar -->
+      <footer class="hud-footer">
+        <div id="build-pills" class="build-pills"></div>
+        <div class="controls-hint">
+          HOLD TO AIM · RELEASE TO SLASH · [C] AIM MODE · [M] MUTE · [ESC] PAUSE
+        </div>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
