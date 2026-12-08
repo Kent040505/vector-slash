@@ -19,17 +19,33 @@ export interface RunShareData {
 export type ShareOutcome = 'SHARED' | 'COPIED_IMAGE' | 'DOWNLOADED_AND_COPIED';
 
 function getGameShareUrl(): string {
+  // 1. Extract exact deployed path from Vite bundle URL (e.g. https://user.github.io/repo/assets/index.js)
+  if (typeof import.meta !== 'undefined' && typeof import.meta.url === 'string') {
+    const assetsIdx = import.meta.url.indexOf('/assets/');
+    if (assetsIdx !== -1) {
+      return import.meta.url.slice(0, assetsIdx + 1);
+    }
+  }
+
   if (typeof window === 'undefined' || !window.location) return '';
+
+  // 2. Fallback to Vite BASE_URL if configured
+  const baseUrl =
+    typeof import.meta !== 'undefined' ? import.meta.env?.BASE_URL : undefined;
+  if (baseUrl && baseUrl !== '/' && baseUrl !== './') {
+    const normalizedBase = baseUrl.startsWith('/') ? baseUrl : `/${baseUrl}`;
+    return `${window.location.origin}${normalizedBase.endsWith('/') ? normalizedBase : `${normalizedBase}/`}`;
+  }
+
+  // 3. Fallback to current window path
   const cleanPath = window.location.pathname.replace(/\/index\.html$/i, '/');
   return `${window.location.origin}${cleanPath}`;
 }
 
 function getGameDisplayUrl(): string {
-  if (typeof window === 'undefined' || !window.location) return 'vector-slash';
-  const cleanPath = window.location.pathname
-    .replace(/\/index\.html$/i, '')
-    .replace(/\/$/, '');
-  return `${window.location.host}${cleanPath}`;
+  const fullUrl = getGameShareUrl();
+  if (!fullUrl) return 'vector-slash';
+  return fullUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '');
 }
 
 function drawRoundRect(
