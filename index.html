@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
     <title>VECTOR SLASH</title>
   </head>
   <body>
@@ -20,13 +23,19 @@
           <span id="armor-label" class="hud-pill hidden">ARMOR x0</span>
         </div>
 
-        <div class="hud-group">
+        <div class="hud-group hud-controls">
           <span id="state-label" class="hud-state">TITLE</span>
+          <button id="aim-mode-btn" type="button" class="hud-btn" title="Switch Aim Mode [C]">
+            AIM: DIRECT
+          </button>
+          <button id="mute-btn" type="button" class="hud-btn" title="Toggle Audio [M]">
+            SFX: ON
+          </button>
           <button id="seed-mode-btn" type="button" class="hud-btn">
             MODE: STANDARD
           </button>
           <button id="pause-btn" type="button" class="hud-btn" title="Pause [Esc / P]">
-            PAUSE [ESC]
+            PAUSE
           </button>
         </div>
       </header>
@@ -68,7 +77,7 @@
             <div class="briefing-grid">
               <div class="briefing-item">
                 <span class="briefing-tag cyan">CONTROLS</span>
-                <p><strong>Hold</strong> to enter bullet-time &amp; aim. <strong>Release</strong> to dash-slice. <strong>Right-Click</strong> cancels aim. <strong>[C]</strong> toggles Direct / Tether aim.</p>
+                <p><strong>Hold &amp; Drag</strong> to enter bullet-time &amp; aim. <strong>Release</strong> to dash-slice. Use <strong>AIM: TETHER</strong> on phones for virtual joystick aiming.</p>
               </div>
               <div class="briefing-item">
                 <span class="briefing-tag amber">AEGIS SHIELD</span>
@@ -81,7 +90,7 @@
             </div>
 
             <button id="start-btn" type="button" class="primary-btn">
-              INITIATE RUN [SPACE / CLICK]
+              INITIATE RUN
             </button>
           </div>
         </section>
@@ -109,7 +118,7 @@
 
             <div class="pause-actions">
               <button id="resume-btn" type="button" class="primary-btn">
-                RESUME [ESC / P]
+                RESUME
               </button>
               <button id="pause-mute-btn" type="button" class="secondary-btn">
                 AUDIO: ON [M]
@@ -162,7 +171,7 @@
             </div>
 
             <button id="restart-btn" type="button" class="primary-btn">
-              REDEPLOY [SPACE / CLICK]
+              REDEPLOY
             </button>
           </div>
         </section>

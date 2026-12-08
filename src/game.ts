@@ -189,6 +189,8 @@ export class VectorSlashGame {
   private readonly comboEl = document.getElementById('combo-label')!;
   private readonly stateEl = document.getElementById('state-label')!;
   private readonly focusEl = document.getElementById('focus-fill')!;
+  private readonly aimModeBtnEl = document.getElementById('aim-mode-btn')!;
+  private readonly muteBtnEl = document.getElementById('mute-btn')!;
   private readonly seedModeBtnEl = document.getElementById('seed-mode-btn')!;
   private readonly armorLabelEl = document.getElementById('armor-label')!;
   private readonly buildPillsEl = document.getElementById('build-pills')!;
@@ -251,6 +253,15 @@ export class VectorSlashGame {
     this.restartBtnEl.addEventListener('click', () => {
       this.audio.unlock();
       this.resetRun(true);
+    });
+    this.aimModeBtnEl.addEventListener('click', () => {
+      this.audio.unlock();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }));
+    });
+    this.muteBtnEl.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.toggleMute();
+      this.syncHud();
     });
     this.seedModeBtnEl.addEventListener('click', () => {
       this.audio.unlock();
@@ -326,6 +337,12 @@ export class VectorSlashGame {
       }
     });
 
+    const isTouchDevice =
+      window.matchMedia('(pointer: coarse)').matches ||
+      navigator.maxTouchPoints > 0;
+    if (isTouchDevice && this.input.getSnapshot().mode === 'DIRECT') {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }));
+    }
     this.latestSnapshot = this.input.getSnapshot();
 
     this.loop = new DualClockLoop(
@@ -1514,6 +1531,9 @@ export class VectorSlashGame {
           ? '#FFB800'
           : '#00F0FF';
     this.focusEl.style.transform = `scaleX(${this.focus / this.build.focusMax})`;
+
+   this.aimModeBtnEl.textContent = `AIM: ${this.latestSnapshot.mode}`;
+    this.muteBtnEl.textContent = this.audio.isMuted() ? 'SFX: OFF' : 'SFX: ON';
 
     this.armorLabelEl.classList.toggle('hidden', this.armorCharges <= 0);
     if (this.armorCharges > 0) {
