@@ -97,14 +97,18 @@ export async function submitRunScore(
   if (!cleanName) {
     return { ok: false, error: 'Missing callsign' };
   }
-  if (payload.score <= 0 || payload.score > 500000) {
+  if (
+    !Number.isFinite(payload.score) ||
+    payload.score <= 0 ||
+    payload.score > Number.MAX_SAFE_INTEGER
+  ) {
     return { ok: false, error: 'Score out of valid range' };
   }
 
   const roundedScore = Math.round(payload.score);
-  const roundedWave = Math.max(1, Math.min(100, Math.round(payload.wave)));
-  const roundedCombo = Math.max(0, Math.min(500, Math.round(payload.max_combo)));
-  const roundedKills = Math.max(0, Math.min(5000, Math.round(payload.kills)));
+  const roundedWave = Math.max(1, Math.min(100000, Math.round(payload.wave)));
+  const roundedCombo = Math.max(0, Math.min(1000000, Math.round(payload.max_combo)));
+  const roundedKills = Math.max(0, Math.min(10000000, Math.round(payload.kills)));
   const dailyDate = payload.mode === 'DAILY' ? payload.daily_date : null;
 
   let existingQuery = supabase
