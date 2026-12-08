@@ -7,6 +7,14 @@ import {
   saveLang,
 } from './core/i18n';
 import { PointerInputController } from './core/input';
+import {
+  fetchTopScores,
+  type LeaderboardMode,
+  loadCallsign,
+  saveCallsign,
+  submitRunScore,
+  subscribeLeaderboard,
+} from './core/leaderboard';
 import { DualClockLoop } from './core/loop';
 import {
   SeededRNG,
@@ -125,6 +133,17 @@ interface VoidVortex {
   angle: number;
 }
 
+interface AttractVector {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  spin: number;
+  size: number;
+  color: string;
+}
+
 const LOGICAL_SIZE = 900;
 const ARENA_MARGIN = 36;
 const PLAYER_HURT_RADIUS = 16;
@@ -150,8 +169,12 @@ export class VectorSlashGame {
   private readonly audio = new SynthAudioEngine();
   private readonly sprites = new GlowSpriteCache();
 
- // Seed, Language & Persistence
+ // Seed, Language, Leaderboard & Persistence
   private lang: Lang = loadSavedLang();
+  private callsign: string = loadCallsign();
+  private leaderboardTab: LeaderboardMode = 'DAILY';
+  private unsubscribeRealtime: (() => void) | null = null;
+  private lastSubmittedRun = false;
   private isDailyMode = false;
   private todayUtc = getTodayUtcDateString();
   private rng = new SeededRNG(Date.now());
@@ -215,6 +238,10 @@ export class VectorSlashGame {
   private lightningArcs: LightningArc[] = [];
   private railBeams: RailBeam[] = [];
   private voidVortices: VoidVortex[] = [];
+  private attractVectors: AttractVector[] = [];
+  private attractRadarAngle = 0;
+  private streakBannerTimer = 0;
+  private gameoverAnimTimer = 0;
   private shakeOffset: Vec2 = { x: 0, y: 0 };
   private shakeIntensity = 0;
 
@@ -265,6 +292,41 @@ export class VectorSlashGame {
   private readonly pauseMuteBtnEl = document.getElementById('pause-mute-btn')!;
   private readonly pauseRestartBtnEl =
     document.getElementById('pause-restart-btn')!;
+  private readonly rankBtnEl = document.getElementById('rank-btn')!;
+  private readonly leaderboardOverlayEl = document.getElementById(
+    'leaderboard-overlay'
+  )!;
+  private readonly closeLeaderboardBtnEl = document.getElementById(
+    'close-leaderboard-btn'
+  )!;
+  private readonly tabDailyBtnEl = document.getElementById('tab-daily-btn')!;
+  private readonly tabStandardBtnEl =
+    document.getElementById('tab-standard-btn')!;
+  private readonly callsignInputEl = document.getElementById(
+    'callsign-input'
+  ) as HTMLInputElement;
+  private readonly saveCallsignBtnEl =
+    document.getElementById('save-callsign-btn')!;
+  private readonly rankTbodyEl = document.getElementById('rank-tbody')!;
+  private readonly gameoverSyncStatusEl = document.getElementById(
+    'gameover-sync-status'
+  )!;
+  private readonly gameoverNameRowEl =
+    document.getElementById('gameover-name-row')!;
+  private readonly gameoverCallsignInputEl = document.getElementById(
+    'gameover-callsign-input'
+  ) as HTMLInputElement;
+  private readonly gameoverSubmitBtnEl = document.getElementById(
+    'gameover-submit-btn'
+  )!;
+  private readonly gameoverRankBtnEl =
+    document.getElementById('gameover-rank-btn')!;
+  private readonly gameoverGradeEl =
+    document.getElementById('gameover-grade')!;
+  private readonly streakBannerEl =
+    document.getElementById('streak-banner')!;
+  private readonly dangerVignetteEl =
+    document.getElementById('danger-vignette')!;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -292,13 +354,17 @@ export class VectorSlashGame {
 
     this.startBtnEl.addEventListener('click', () => {
       this.audio.unlock();
+      this.audio.playUiClick();
       this.startFromTitle();
     });
     this.restartBtnEl.addEventListener('click', () => {
       this.audio.unlock();
+      this.audio.playUiClick();
       this.resetRun(true);
     });
- this.langBtnEl.addEventListener('click', () => {
+    this.langBtnEl.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playUiClick();
       this.toggleLanguage();
     });
     this.muteBtnEl.addEventListener('click', () => {
@@ -327,6 +393,34 @@ export class VectorSlashGame {
       this.audio.unlock();
       this.resetRun(true);
     });
+    this.rankBtnEl.addEventListener('click', () => {
+      this.audio.unlock();
+      this.openLeaderboard();
+    });
+    this.closeLeaderboardBtnEl.addEventListener('click', () => {
+      this.closeLeaderboard();
+    });
+    this.tabDailyBtnEl.addEventListener('click', () => {
+      this.leaderboardTab = 'DAILY';
+      void this.refreshLeaderboardTable();
+    });
+    this.tabStandardBtnEl.addEventListener('click', () => {
+      this.leaderboardTab = 'STANDARD';
+      void this.refreshLeaderboardTable();
+    });
+    this.saveCallsignBtnEl.addEventListener('click', () => {
+      this.callsign = saveCallsign(this.callsignInputEl.value);
+      this.callsignInputEl.value = this.callsign;
+      void this.refreshLeaderboardTable();
+    });
+    this.gameoverSubmitBtnEl.addEventListener('click', () => {
+      this.callsign = saveCallsign(this.gameoverCallsignInputEl.value);
+      this.callsignInputEl.value = this.callsign;
+      void this.tryUploadCurrentRun();
+    });
+    this.gameoverRankBtnEl.addEventListener('click', () => {
+      this.openLeaderboard(this.isDailyMode ? 'DAILY' : 'STANDARD');
+    });
 
     window.addEventListener('blur', () => this.pauseGame());
     document.addEventListener('visibilitychange', () => {
@@ -334,7 +428,28 @@ export class VectorSlashGame {
     });
 
     window.addEventListener('keydown', (e) => {
+      const target = e.target as HTMLElement | null;
+      if (target && target.tagName === 'INPUT') {
+        if (e.key === 'Enter') {
+          if (target === this.callsignInputEl) {
+            this.callsign = saveCallsign(this.callsignInputEl.value);
+            void this.refreshLeaderboardTable();
+          } else if (target === this.gameoverCallsignInputEl) {
+            this.callsign = saveCallsign(this.gameoverCallsignInputEl.value);
+            void this.tryUploadCurrentRun();
+          }
+        }
+        return;
+      }
+
       this.audio.unlock();
+      if (!this.leaderboardOverlayEl.classList.contains('hidden')) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          this.closeLeaderboard();
+        }
+        return;
+      }
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
         e.preventDefault();
         this.togglePause();
@@ -422,8 +537,8 @@ private toggleLanguage(): void {
     } else if (this.state === 'DEAD') {
       const t = I18N[this.lang];
       this.finalModeEl.textContent = this.isDailyMode
-        ? `${t.modeDaily} (${this.todayUtc})`
-        : t.modeStandard;
+        ? `${t.protocolDaily} (${this.todayUtc})`
+        : t.protocolStandard;
     }
   }
 
@@ -467,6 +582,7 @@ private toggleLanguage(): void {
     this.newRecordBadgeEl.textContent = t.newRecordBadge;
     document.getElementById('gameover-kicker')!.textContent = t.gameOverKicker;
     document.getElementById('gameover-title')!.textContent = t.gameOverTitle;
+    document.getElementById('grade-lbl')!.textContent = t.gradeLabel;
     document.getElementById('final-score-lbl')!.textContent = t.finalScore;
     document.getElementById('final-wave-lbl')!.textContent = t.finalWave;
     document.getElementById('final-combo-lbl')!.textContent = t.finalCombo;
@@ -474,8 +590,161 @@ private toggleLanguage(): void {
     document.getElementById('seed-protocol-lbl')!.textContent = t.seedProtocol;
     this.restartBtnEl.textContent = t.restartBtn;
 
+    this.rankBtnEl.textContent = t.rankBtn;
+    document.getElementById('rank-kicker')!.textContent = t.rankKicker;
+    document.getElementById('rank-title')!.textContent = t.rankTitle;
+    document.getElementById('callsign-lbl')!.textContent = t.callsignLabel;
+    this.callsignInputEl.placeholder = t.callsignPlaceholder;
+    this.gameoverCallsignInputEl.placeholder = t.callsignPlaceholder;
+    this.saveCallsignBtnEl.textContent = t.saveCallsignBtn;
+    this.tabDailyBtnEl.textContent = t.tabDaily;
+    this.tabStandardBtnEl.textContent = t.tabStandard;
+    document.getElementById('col-rank')!.textContent = t.colRank;
+    document.getElementById('col-player')!.textContent = t.colPlayer;
+    document.getElementById('col-score')!.textContent = t.colScore;
+    document.getElementById('col-wave')!.textContent = t.colWave;
+    document.getElementById('col-combo')!.textContent = t.colCombo;
+    document.getElementById('live-badge-lbl')!.textContent = t.liveBadge;
+    this.gameoverSubmitBtnEl.textContent = t.submitScoreBtn;
+    this.gameoverRankBtnEl.textContent = t.rankTitle;
+    this.closeLeaderboardBtnEl.textContent = t.closeBtn;
+
     document.getElementById('slingshot-hint')!.textContent = t.slingshotHint;
     document.getElementById('footer-hint')!.textContent = t.footerHint;
+  }
+
+  private openLeaderboard(initialTab?: LeaderboardMode): void {
+    if (
+      this.state === 'IDLE' ||
+      this.state === 'AIMING' ||
+      this.state === 'DASHING' ||
+      this.state === 'RECOVERING'
+    ) {
+      this.pauseGame();
+    }
+
+    if (initialTab) {
+      this.leaderboardTab = initialTab;
+    }
+    this.callsignInputEl.value = this.callsign;
+    this.leaderboardOverlayEl.classList.remove('hidden');
+    void this.refreshLeaderboardTable();
+
+    if (!this.unsubscribeRealtime) {
+      this.unsubscribeRealtime = subscribeLeaderboard(() => {
+        if (!this.leaderboardOverlayEl.classList.contains('hidden')) {
+          void this.refreshLeaderboardTable();
+        }
+      });
+    }
+  }
+
+  private closeLeaderboard(): void {
+    this.leaderboardOverlayEl.classList.add('hidden');
+    if (this.unsubscribeRealtime) {
+      this.unsubscribeRealtime();
+      this.unsubscribeRealtime = null;
+    }
+  }
+
+  private async refreshLeaderboardTable(): Promise<void> {
+    const t = I18N[this.lang];
+    this.tabDailyBtnEl.classList.toggle(
+      'active',
+      this.leaderboardTab === 'DAILY'
+    );
+    this.tabStandardBtnEl.classList.toggle(
+      'active',
+      this.leaderboardTab === 'STANDARD'
+    );
+
+    this.rankTbodyEl.innerHTML = `<tr><td colspan="5" class="rank-empty">${t.loadingScores}</td></tr>`;
+
+    const { entries, error } = await fetchTopScores(
+      this.leaderboardTab,
+      this.todayUtc,
+      10
+    );
+
+    if (error) {
+      this.rankTbodyEl.innerHTML = `<tr><td colspan="5" class="rank-empty">${this.escapeHtml(error)}</td></tr>`;
+      return;
+    }
+
+    if (entries.length === 0) {
+      this.rankTbodyEl.innerHTML = `<tr><td colspan="5" class="rank-empty">${t.noScoresYet}</td></tr>`;
+      return;
+    }
+
+    const myNameLower = this.callsign.toLowerCase();
+    this.rankTbodyEl.innerHTML = entries
+      .map((row, index) => {
+        const rankNum = index + 1;
+        const isSelf =
+          myNameLower.length > 0 &&
+          row.player_name.toLowerCase() === myNameLower;
+        const rowClass = [
+          rankNum <= 3 ? `rank-${rankNum}` : '',
+          isSelf ? 'self-row' : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+
+        return `<tr class="${rowClass}">
+       <td>#${rankNum}</td>
+       <td>${this.escapeHtml(row.player_name)}</td>
+       <td>${row.score.toLocaleString()}</td>
+       <td>${row.wave}</td>
+       <td>x${row.max_combo}</td>
+     </tr>`;
+      })
+      .join('');
+  }
+
+  private escapeHtml(raw: string): string {
+    return raw
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  private async tryUploadCurrentRun(): Promise<void> {
+    const t = I18N[this.lang];
+    if (this.lastSubmittedRun || this.score <= 0) return;
+
+    if (!this.callsign) {
+      this.gameoverSyncStatusEl.textContent = t.enterNameToPost;
+      this.gameoverSyncStatusEl.classList.remove('error');
+      this.gameoverNameRowEl.classList.remove('hidden');
+      return;
+    }
+
+    this.gameoverNameRowEl.classList.add('hidden');
+    this.gameoverSyncStatusEl.textContent = t.loadingScores;
+    this.gameoverSyncStatusEl.classList.remove('error');
+
+    const res = await submitRunScore({
+      player_name: this.callsign,
+      score: this.score,
+      wave: this.director.wave,
+      max_combo: this.maxCombo,
+      kills: this.totalRunKills,
+      mode: this.isDailyMode ? 'DAILY' : 'STANDARD',
+      daily_date: this.isDailyMode ? this.todayUtc : null,
+    });
+
+    if (res.ok) {
+      this.lastSubmittedRun = true;
+      this.gameoverSyncStatusEl.textContent = `${t.scoreSynced} (${this.callsign})`;
+      this.gameoverSyncStatusEl.classList.remove('error');
+    } else {
+      this.gameoverSyncStatusEl.textContent = res.error
+        ? `${t.scoreSyncFailed} (${res.error})`
+        : t.scoreSyncFailed;
+      this.gameoverSyncStatusEl.classList.add('error');
+      this.gameoverNameRowEl.classList.remove('hidden');
+    }
   }
 
   private toggleSeedMode(): void {
@@ -585,6 +854,7 @@ private syncPauseOverlay(): void {
     this.combo = 0;
     this.maxCombo = 0;
     this.totalRunKills = 0;
+    this.lastSubmittedRun = false;
     this.anchorJamActive = false;
     this.waveBannerTimer = 0;
     this.dangerProximity = 0;
@@ -600,6 +870,12 @@ private syncPauseOverlay(): void {
     this.lightningArcs = [];
     this.railBeams = [];
     this.voidVortices = [];
+    this.streakBannerTimer = 0;
+    this.gameoverAnimTimer = 0;
+    this.streakBannerEl.classList.add('hidden');
+    this.dangerVignetteEl.style.boxShadow =
+      'inset 0 0 42px rgba(255, 42, 84, 0)';
+    this.initAttractVectors();
 
     this.titleBestStandardEl.textContent =
       this.records.highScore.toLocaleString();
@@ -616,6 +892,43 @@ private syncPauseOverlay(): void {
     this.syncSeedButton();
     this.syncBuildPills();
     this.director.reset(this.rng);
+  }
+
+  private initAttractVectors(): void {
+    const palette = ['#00F0FF', '#FF2A54', '#FFB800', '#A855F7'];
+    this.attractVectors = Array.from({ length: 14 }, (_, idx) => {
+      const angle = (Math.PI * 2 * idx) / 14;
+      const speed = 26 + (idx % 4) * 14;
+      return {
+        x: 90 + ((idx * 137) % (LOGICAL_SIZE - 180)),
+        y: 90 + ((idx * 251) % (LOGICAL_SIZE - 180)),
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        angle,
+        spin: (idx % 2 === 0 ? 1 : -1) * (0.6 + (idx % 3) * 0.35),
+        size: 10 + (idx % 3) * 4,
+        color: palette[idx % palette.length],
+      };
+    });
+  }
+
+  private computeRunGrade(): { grade: string; color: string } {
+    if (this.score >= 45000 || this.director.wave >= 15) {
+      return { grade: 'S+', color: '#FFB800' };
+    }
+    if (this.score >= 25000 || this.director.wave >= 11) {
+      return { grade: 'S', color: '#FFB800' };
+    }
+    if (this.score >= 12000 || this.director.wave >= 7) {
+      return { grade: 'A', color: '#00F0FF' };
+    }
+    if (this.score >= 5000 || this.director.wave >= 4) {
+      return { grade: 'B', color: '#A855F7' };
+    }
+    if (this.score >= 1500 || this.director.wave >= 2) {
+      return { grade: 'C', color: '#E2E8F0' };
+    }
+    return { grade: 'D', color: '#94A3B8' };
   }
 
   private syncSeedButton(): void {
@@ -825,9 +1138,28 @@ private syncPauseOverlay(): void {
     this.finalKillsEl.textContent = String(this.totalRunKills);
    const t = I18N[this.lang];
     this.finalModeEl.textContent = this.isDailyMode
-      ? `${t.modeDaily} (${this.todayUtc})`
-      : t.modeStandard;
+      ? `${t.protocolDaily} (${this.todayUtc})`
+      : t.protocolStandard;
+
+    const evalResult = this.computeRunGrade();
+    this.gameoverGradeEl.textContent = evalResult.grade;
+    this.gameoverGradeEl.style.color = evalResult.color;
+    this.gameoverGradeEl.parentElement!.style.borderColor = evalResult.color;
+
+    this.gameoverAnimTimer = this.score > 0 ? 0.65 : 0;
+    if (this.score > 0) {
+      this.finalScoreEl.textContent = '0';
+    }
+
+    this.gameoverCallsignInputEl.value = this.callsign;
     this.gameoverOverlayEl.classList.remove('hidden');
+
+    if (this.score > 0) {
+      void this.tryUploadCurrentRun();
+    } else {
+      this.gameoverSyncStatusEl.textContent = t.noScoresYet;
+      this.gameoverNameRowEl.classList.add('hidden');
+    }
   }
 
   private clearSlingshotState(): void {
@@ -1226,6 +1558,14 @@ private syncPauseOverlay(): void {
     );
 
     const isMulti = this.dashKills >= 2;
+    if (isMulti) {
+      this.streakBannerTimer = 1.35;
+      this.streakBannerEl.textContent = I18N[this.lang].streakPopup(
+        this.dashKills
+      );
+      this.streakBannerEl.classList.remove('hidden');
+    }
+
     const label = isMulti
       ? `+${earned.toLocaleString()} x${this.dashKills}!`
       : `+${earned.toLocaleString()}`;
@@ -1758,6 +2098,41 @@ if (this.build.voidVortexRadius > 0) {
       p.vy *= 0.92;
     }
 
+    if (this.state === 'TITLE') {
+      this.attractRadarAngle += realDt * 0.75;
+      for (const v of this.attractVectors) {
+        v.x += v.vx * realDt;
+        v.y += v.vy * realDt;
+        v.angle += v.spin * realDt;
+        if (v.x < 40 || v.x > LOGICAL_SIZE - 40) v.vx *= -1;
+        if (v.y < 40 || v.y > LOGICAL_SIZE - 40) v.vy *= -1;
+      }
+    }
+
+    if (this.streakBannerTimer > 0) {
+      this.streakBannerTimer = Math.max(0, this.streakBannerTimer - realDt);
+      if (this.streakBannerTimer === 0) {
+        this.streakBannerEl.classList.add('hidden');
+      }
+    }
+
+    if (this.state === 'DEAD' && this.gameoverAnimTimer > 0) {
+      this.gameoverAnimTimer = Math.max(0, this.gameoverAnimTimer - realDt);
+      const progress = 1 - this.gameoverAnimTimer / 0.65;
+      const eased = 1 - Math.pow(1 - progress, 3);
+      this.finalScoreEl.textContent = Math.round(
+        this.score * eased
+      ).toLocaleString();
+    }
+
+    const vignetteAlpha =
+      this.state === 'TITLE' || this.state === 'DEAD'
+        ? 0
+        : this.anchorJamActive
+          ? 0.34
+          : Math.min(0.32, this.dangerProximity * 0.32);
+    this.dangerVignetteEl.style.boxShadow = `inset 0 0 46px rgba(255, 42, 84, ${vignetteAlpha.toFixed(3)})`;
+
     for (let i = this.lightningArcs.length - 1; i >= 0; i--) {
       this.lightningArcs[i].life -= realDt;
       if (this.lightningArcs[i].life <= 0) {
@@ -1943,7 +2318,66 @@ if (this.build.voidVortexRadius > 0) {
     // 3. Ground Spawn Telegraphs
     renderSpawnTelegraphs(ctx, this.director.getTelegraphs());
 
-   // 4. Raycast Aim Preview
+   // 3b. Tactical Corner Brackets & Title Attract-Mode Vectors
+    ctx.save();
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.32)';
+    ctx.lineWidth = 2;
+    const bLen = 18;
+    const pad = 12;
+    // Top-left & Top-right
+    ctx.beginPath();
+    ctx.moveTo(pad, pad + bLen);
+    ctx.lineTo(pad, pad);
+    ctx.lineTo(pad + bLen, pad);
+    ctx.moveTo(LOGICAL_SIZE - pad - bLen, pad);
+    ctx.lineTo(LOGICAL_SIZE - pad, pad);
+    ctx.lineTo(LOGICAL_SIZE - pad, pad + bLen);
+    // Bottom-left & Bottom-right
+    ctx.moveTo(pad, LOGICAL_SIZE - pad - bLen);
+    ctx.lineTo(pad, LOGICAL_SIZE - pad);
+    ctx.lineTo(pad + bLen, LOGICAL_SIZE - pad);
+    ctx.moveTo(LOGICAL_SIZE - pad - bLen, LOGICAL_SIZE - pad);
+    ctx.lineTo(LOGICAL_SIZE - pad, LOGICAL_SIZE - pad);
+    ctx.lineTo(LOGICAL_SIZE - pad, LOGICAL_SIZE - pad - bLen);
+    ctx.stroke();
+
+    if (this.state === 'TITLE') {
+      const cx = LOGICAL_SIZE / 2;
+      const cy = LOGICAL_SIZE / 2;
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.14)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 180, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(
+        cx + Math.cos(this.attractRadarAngle) * 260,
+        cy + Math.sin(this.attractRadarAngle) * 260
+      );
+      ctx.stroke();
+
+      for (const v of this.attractVectors) {
+        ctx.save();
+        ctx.translate(v.x, v.y);
+        ctx.rotate(v.angle);
+        ctx.strokeStyle = v.color;
+        ctx.globalAlpha = 0.45;
+        ctx.lineWidth = 1.75;
+        ctx.beginPath();
+        ctx.moveTo(v.size, 0);
+        ctx.lineTo(-v.size * 0.75, v.size * 0.65);
+        ctx.lineTo(-v.size * 0.45, 0);
+        ctx.lineTo(-v.size * 0.75, -v.size * 0.65);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+
+    // 4. Raycast Aim Preview
     let preview: AimPreview | null = null;
     if (this.state === 'AIMING') {
       if (this.effectiveAimDir) {

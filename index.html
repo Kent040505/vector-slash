@@ -25,6 +25,9 @@
 
         <div class="hud-group hud-controls">
           <span id="state-label" class="hud-state">TITLE</span>
+          <button id="rank-btn" type="button" class="hud-btn rank-highlight" title="Live Leaderboard">
+            RANK
+          </button>
           <button id="lang-btn" type="button" class="hud-btn" title="Switch Language">
             EN / 中文
           </button>
@@ -48,8 +51,13 @@
       <!-- Arena Stage -->
       <main class="arena-shell">
         <canvas id="game-canvas"></canvas>
+        <div class="arena-scanlines" aria-hidden="true"></div>
+        <div id="danger-vignette" class="danger-vignette" aria-hidden="true"></div>
 
-        <!-- Dynamic Alert Banners -->
+        <!-- Dynamic Alert & Streak Banners -->
+        <div id="streak-banner" class="streak-banner hidden">
+          DOUBLE SLASH!
+        </div>
         <div id="jam-banner" class="alert-banner alert-danger hidden">
           ANCHOR FIELD: BULLET-TIME JAMMED
         </div>
@@ -61,7 +69,7 @@
         <section id="title-overlay" class="modal-overlay">
           <div class="modal-panel">
             <div id="title-kicker" class="modal-kicker">TACTICAL VECTOR ARENA</div>
-            <h1 class="modal-title">VECTOR SLASH</h1>
+            <h1 class="modal-title glow-cyan">VECTOR SLASH</h1>
 
             <div class="record-strip">
               <div>
@@ -91,6 +99,71 @@
 
             <button id="start-btn" type="button" class="primary-btn">
               INITIATE RUN
+            </button>
+          </div>
+        </section>
+
+        <!-- Real-Time Leaderboard Modal -->
+        <section id="leaderboard-overlay" class="modal-overlay hidden">
+          <div class="modal-panel wide-panel">
+            <div class="modal-header-row">
+              <div>
+                <div id="rank-kicker" class="modal-kicker">GLOBAL TELEMETRY · REAL-TIME SYNC</div>
+                <h2 id="rank-title" class="modal-title">LEADERBOARD</h2>
+              </div>
+              <span class="live-pill">
+                <span class="live-dot"></span>
+                <span id="live-badge-lbl">LIVE</span>
+              </span>
+            </div>
+
+            <!-- Player Callsign Editor -->
+            <div class="callsign-bar">
+              <span id="callsign-lbl" class="callsign-label">CALLSIGN</span>
+              <input
+                id="callsign-input"
+                type="text"
+                maxlength="16"
+                placeholder="ENTER NAME (MAX 16)"
+                autocomplete="off"
+              />
+              <button id="save-callsign-btn" type="button" class="hud-btn accent-btn">
+                SAVE
+              </button>
+            </div>
+
+            <!-- Daily vs All-Time Tabs -->
+            <div class="tab-strip">
+              <button id="tab-daily-btn" type="button" class="tab-btn active">
+                DAILY SEED
+              </button>
+              <button id="tab-standard-btn" type="button" class="tab-btn">
+                ALL-TIME
+              </button>
+            </div>
+
+            <!-- Top 10 Table -->
+            <div class="rank-table-wrap">
+              <table class="rank-table">
+                <thead>
+                  <tr>
+                    <th id="col-rank">#</th>
+                    <th id="col-player">PILOT</th>
+                    <th id="col-score">SCORE</th>
+                    <th id="col-wave">WAVE</th>
+                    <th id="col-combo">COMBO</th>
+                  </tr>
+                </thead>
+                <tbody id="rank-tbody">
+                  <tr>
+                    <td colspan="5" class="rank-empty">SYNCING TELEMETRY...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <button id="close-leaderboard-btn" type="button" class="secondary-btn">
+              CLOSE
             </button>
           </div>
         </section>
@@ -142,16 +215,24 @@
         <!-- Game Over Overlay -->
         <section id="gameover-overlay" class="modal-overlay hidden">
           <div class="modal-panel">
-            <div id="new-record-badge" class="record-badge hidden">
-              NEW HIGH SCORE
+            <div class="gameover-header-row">
+              <div class="gameover-title-block">
+                <div id="new-record-badge" class="record-badge hidden">
+                  NEW HIGH SCORE
+                </div>
+                <div id="gameover-kicker" class="modal-kicker">CONTAINMENT BREACHED</div>
+                <h2 id="gameover-title" class="modal-title danger-text">SYSTEM OFFLINE</h2>
+              </div>
+              <div class="grade-box" title="Combat Evaluation Grade">
+                <span id="grade-lbl" class="grade-caption">GRADE</span>
+                <strong id="gameover-grade" class="grade-letter">B</strong>
+              </div>
             </div>
-            <div id="gameover-kicker" class="modal-kicker">CONTAINMENT BREACHED</div>
-            <h2 id="gameover-title" class="modal-title danger-text">SYSTEM OFFLINE</h2>
 
             <div class="stats-grid">
-              <div class="stat-box">
+              <div class="stat-box highlight-stat">
                 <span id="final-score-lbl">FINAL SCORE</span>
-                <strong id="final-score">0</strong>
+                <strong id="final-score" class="accent-cyan">0</strong>
               </div>
               <div class="stat-box">
                 <span id="final-wave-lbl">WAVE REACHED</span>
@@ -159,20 +240,45 @@
               </div>
               <div class="stat-box">
                 <span id="final-combo-lbl">MAX COMBO</span>
-                <strong id="final-combo">x0</strong>
+                <strong id="final-combo" class="accent-amber">x0</strong>
               </div>
               <div class="stat-box">
                 <span id="final-kills-lbl">HOSTILES CUT</span>
                 <strong id="final-kills">0</strong>
               </div>
             </div>
+
+            <!-- Live Leaderboard Sync & Quick Post Box -->
+            <div id="gameover-sync-box" class="sync-box">
+              <div id="gameover-sync-status" class="sync-status">
+                SET CALLSIGN TO POST RUN:
+              </div>
+              <div id="gameover-name-row" class="callsign-bar compact-bar">
+                <input
+                  id="gameover-callsign-input"
+                  type="text"
+                  maxlength="16"
+                  placeholder="ENTER NAME (MAX 16)"
+                  autocomplete="off"
+                />
+                <button id="gameover-submit-btn" type="button" class="hud-btn accent-btn">
+                  POST SCORE
+                </button>
+              </div>
+            </div>
+
             <div class="run-mode-footer">
               <span id="seed-protocol-lbl">SEED PROTOCOL:</span> <span id="final-mode">STANDARD</span>
             </div>
 
-            <button id="restart-btn" type="button" class="primary-btn">
-              REDEPLOY
-            </button>
+            <div class="gameover-actions">
+              <button id="gameover-rank-btn" type="button" class="secondary-btn">
+                LEADERBOARD
+              </button>
+              <button id="restart-btn" type="button" class="primary-btn">
+                REDEPLOY
+              </button>
+            </div>
           </div>
         </section>
       </main>

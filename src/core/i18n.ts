@@ -33,6 +33,8 @@ export interface TranslationPack {
   sfxOff: string;
   modeStandard: string;
   modeDaily: string;
+  protocolStandard: string;
+  protocolDaily: string;
   pauseBtn: string;
   jamBanner: string;
   overdriveBanner: string;
@@ -62,18 +64,41 @@ export interface TranslationPack {
   newRecordBadge: string;
   gameOverKicker: string;
   gameOverTitle: string;
+  gradeLabel: string;
   finalScore: string;
   finalWave: string;
   finalCombo: string;
   finalKills: string;
   seedProtocol: string;
   restartBtn: string;
+  rankBtn: string;
+  rankKicker: string;
+  rankTitle: string;
+  callsignLabel: string;
+  callsignPlaceholder: string;
+  saveCallsignBtn: string;
+  tabDaily: string;
+  tabStandard: string;
+  colRank: string;
+  colPlayer: string;
+  colScore: string;
+  colWave: string;
+  colCombo: string;
+  loadingScores: string;
+  noScoresYet: string;
+  liveBadge: string;
+  submitScoreBtn: string;
+  scoreSynced: string;
+  scoreSyncFailed: string;
+  enterNameToPost: string;
+  closeBtn: string;
   slingshotHint: string;
   footerHint: string;
   waveClearPopup: (wave: number) => string;
   armorBlockPopup: string;
   shieldBreakPopup: string;
   chronoFreezePopup: string;
+  streakPopup: (kills: number) => string;
   states: Record<string, string>;
 }
 
@@ -90,6 +115,8 @@ export const I18N: Record<Lang, TranslationPack> = {
     sfxOff: 'SFX: OFF',
     modeStandard: 'MODE: STANDARD',
     modeDaily: 'MODE: DAILY',
+    protocolStandard: 'STANDARD',
+    protocolDaily: 'DAILY',
     pauseBtn: 'PAUSE',
     jamBanner: 'ANCHOR FIELD: BULLET-TIME JAMMED',
     overdriveBanner: 'OVERDRIVE UNLOCKED — ENDLESS ESCALATION',
@@ -126,12 +153,34 @@ export const I18N: Record<Lang, TranslationPack> = {
     newRecordBadge: 'NEW HIGH SCORE',
     gameOverKicker: 'CONTAINMENT BREACHED',
     gameOverTitle: 'SYSTEM OFFLINE',
+    gradeLabel: 'RANK',
     finalScore: 'FINAL SCORE',
     finalWave: 'WAVE REACHED',
     finalCombo: 'MAX COMBO',
     finalKills: 'HOSTILES CUT',
-    seedProtocol: 'SEED PROTOCOL:',
+    seedProtocol: 'PROTOCOL:',
     restartBtn: 'REDEPLOY',
+    rankBtn: 'RANK',
+    rankKicker: 'GLOBAL TELEMETRY · REAL-TIME SYNC',
+    rankTitle: 'LEADERBOARD',
+    callsignLabel: 'CALLSIGN',
+    callsignPlaceholder: 'ENTER NAME (MAX 16)',
+    saveCallsignBtn: 'SAVE',
+    tabDaily: 'DAILY SEED',
+    tabStandard: 'ALL-TIME',
+    colRank: '#',
+    colPlayer: 'PILOT',
+    colScore: 'SCORE',
+    colWave: 'WAVE',
+    colCombo: 'COMBO',
+    loadingScores: 'SYNCING TELEMETRY...',
+    noScoresYet: 'NO RUNS RECORDED YET — BE FIRST!',
+    liveBadge: 'LIVE',
+    submitScoreBtn: 'POST SCORE',
+    scoreSynced: 'SCORE UPLOADED TO LIVE RANKINGS',
+    scoreSyncFailed: 'UPLOAD FAILED — CHECK CONNECTION',
+    enterNameToPost: 'SET CALLSIGN TO POST RUN:',
+    closeBtn: 'CLOSE',
     slingshotHint: 'SLINGSHOT PAD · PULL BACK TO AIM · RELEASE TO SLASH',
     footerHint:
       'PULL BACK IN PAD TO AIM · RELEASE TO LAUNCH · [M] MUTE · [ESC] PAUSE',
@@ -139,6 +188,14 @@ export const I18N: Record<Lang, TranslationPack> = {
     armorBlockPopup: 'SHIELD NOVA!',
     shieldBreakPopup: 'SHIELD BREAK +50',
     chronoFreezePopup: 'CHRONO OVERCLOCK!',
+    streakPopup: (k) =>
+      k >= 5
+        ? `OVERKILL x${k}!`
+        : k === 4
+          ? 'QUAD SLASH!'
+          : k === 3
+            ? 'TRIPLE SLASH!'
+            : 'DOUBLE SLASH!',
     states: {
       TITLE: 'TITLE',
       IDLE: 'READY',
@@ -162,6 +219,8 @@ export const I18N: Record<Lang, TranslationPack> = {
     sfxOff: '音效: 关',
     modeStandard: '标准模式',
     modeDaily: '每日挑战',
+    protocolStandard: '标准模式',
+    protocolDaily: '每日挑战',
     pauseBtn: '暂停',
     jamBanner: '干扰力场：子弹时间已失效',
     overdriveBanner: '超载模式解锁 — 无限难度升级',
@@ -198,23 +257,52 @@ export const I18N: Record<Lang, TranslationPack> = {
     newRecordBadge: '刷新最高纪录',
     gameOverKicker: '防线已被突破',
     gameOverTitle: '系统离线',
+    gradeLabel: '评级',
     finalScore: '最终得分',
     finalWave: '抵达波次',
     finalCombo: '最高连击',
     finalKills: '累计击杀',
-    seedProtocol: '随机种子模式：',
+    seedProtocol: '当前模式：',
     restartBtn: '重新出击',
+    rankBtn: '排行',
+    rankKicker: '实时云端战绩 · 自动同步',
+    rankTitle: '实时排行榜',
+    callsignLabel: '玩家代号',
+    callsignPlaceholder: '输入昵称（最多16字）',
+    saveCallsignBtn: '保存',
+    tabDaily: '每日同图挑战',
+    tabStandard: '历史总榜',
+    colRank: '排名',
+    colPlayer: '玩家',
+    colScore: '得分',
+    colWave: '波次',
+    colCombo: '连击',
+    loadingScores: '正在同步排行榜...',
+    noScoresYet: '暂无战绩记录 — 快来抢占榜首！',
+    liveBadge: '实时同步',
+    submitScoreBtn: '上传战绩',
+    scoreSynced: '战绩已实时同步至排行榜',
+    scoreSyncFailed: '上传失败，请检查网络连接',
+    enterNameToPost: '输入代号以上传本局成绩：',
+    closeBtn: '关闭',
     slingshotHint: '弹弓操控区 · 向后拉动瞄准 · 松手弹射斩击',
     footerHint: '在下方操控区向后拉动瞄准 · 松手弹射 · [M] 静音 · [ESC] 暂停',
     waveClearPopup: (w) => `第 ${w} 波清空`,
     armorBlockPopup: '脉冲护盾反击！',
     shieldBreakPopup: '破盾 +50',
     chronoFreezePopup: '时停超频触发！',
+    streakPopup: (k) =>
+      k >= 5
+        ? `超神灭杀 x${k}！`
+        : k === 4
+          ? '四连斩！'
+          : k === 3
+            ? '三连斩！'
+            : '双连斩！',
     states: {
       TITLE: '待命',
       IDLE: '就绪',
       AIMING: '拉弓瞄准',
-      SLASHING: '高速斩击',
       DASHING: '高速斩击',
       RECOVERING: '收刀硬直',
       DRAFTING: '技能选择',
