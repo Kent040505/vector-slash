@@ -366,6 +366,7 @@ export class VectorSlashGame {
   private readonly gameoverGradeEl =
     document.getElementById('gameover-grade')!;
   private shareResetTimer: number | null = null;
+  private isSharing = false;
   private readonly streakBannerEl =
     document.getElementById('streak-banner')!;
   private readonly dangerVignetteEl =
@@ -1033,48 +1034,55 @@ export class VectorSlashGame {
   }
 
   private async handleShareRun(): Promise<void> {
-    const t = I18N[this.lang];
-    const evalResult = this.computeRunGrade();
-    const buildLabels: string[] = [];
+    if (this.isSharing) return;
+    this.isSharing = true;
 
-    for (const [id, count] of this.ownedUpgrades.entries()) {
-      const def = UPGRADE_POOL.find((u) => u.id === id);
-      if (!def) continue;
-      const label = this.lang === 'zh' ? def.nameZh : def.name;
-      buildLabels.push(count > 1 ? `${label} x${count}` : label);
+    try {
+      const t = I18N[this.lang];
+      const evalResult = this.computeRunGrade();
+      const buildLabels: string[] = [];
+
+      for (const [id, count] of this.ownedUpgrades.entries()) {
+        const def = UPGRADE_POOL.find((u) => u.id === id);
+        if (!def) continue;
+        const label = this.lang === 'zh' ? def.nameZh : def.name;
+        buildLabels.push(count > 1 ? `${label} x${count}` : label);
+      }
+
+      const outcome = await shareOrCopyRunCard({
+        score: this.score,
+        wave: this.director.wave,
+        maxCombo: this.maxCombo,
+        kills: this.totalRunKills,
+        grade: evalResult.grade,
+        gradeColor: evalResult.color,
+        isDailyMode: this.isDailyMode,
+        todayUtc: this.todayUtc,
+        callsign: this.callsign,
+        lang: this.lang,
+        buildLabels,
+      });
+
+      if (this.shareResetTimer !== null) {
+        window.clearTimeout(this.shareResetTimer);
+      }
+
+      this.gameoverShareBtnEl.textContent =
+        outcome === 'SHARED'
+          ? t.shareShared
+          : outcome === 'COPIED_IMAGE'
+            ? t.shareCopiedImg
+            : t.shareSavedImg;
+      this.gameoverShareBtnEl.classList.add('share-success');
+
+      this.shareResetTimer = window.setTimeout(() => {
+        this.gameoverShareBtnEl.textContent = I18N[this.lang].shareRunBtn;
+        this.gameoverShareBtnEl.classList.remove('share-success');
+        this.shareResetTimer = null;
+      }, 2200);
+    } finally {
+      this.isSharing = false;
     }
-
-    const outcome = await shareOrCopyRunCard({
-      score: this.score,
-      wave: this.director.wave,
-      maxCombo: this.maxCombo,
-      kills: this.totalRunKills,
-      grade: evalResult.grade,
-      gradeColor: evalResult.color,
-      isDailyMode: this.isDailyMode,
-      todayUtc: this.todayUtc,
-      callsign: this.callsign,
-      lang: this.lang,
-      buildLabels,
-    });
-
-    if (this.shareResetTimer !== null) {
-      window.clearTimeout(this.shareResetTimer);
-    }
-
-    this.gameoverShareBtnEl.textContent =
-      outcome === 'SHARED'
-        ? t.shareShared
-        : outcome === 'COPIED_IMAGE'
-          ? t.shareCopiedImg
-          : t.shareSavedImg;
-    this.gameoverShareBtnEl.classList.add('share-success');
-
-    this.shareResetTimer = window.setTimeout(() => {
-      this.gameoverShareBtnEl.textContent = I18N[this.lang].shareRunBtn;
-      this.gameoverShareBtnEl.classList.remove('share-success');
-      this.shareResetTimer = null;
-    }, 2200);
   }
 
   private syncSeedButton(): void {

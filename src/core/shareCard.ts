@@ -278,7 +278,6 @@ function renderRunCardCanvas(data: RunShareData): HTMLCanvasElement {
   return canvas;
 }
 
-// Synchronous PNG encoding keeps the user-gesture token intact for navigator.share()
 function canvasToPngSync(canvas: HTMLCanvasElement): {
   blob: Blob;
   dataUrl: string;
@@ -312,7 +311,21 @@ function buildTextSummary(data: RunShareData): string {
   return `VECTOR SLASH [${mode}] — Rank ${data.grade} | Score ${scoreStr} | Wave ${data.wave} | Max Combo x${data.maxCombo} — Can you beat this run? ${url}`.trim();
 }
 
-// Fallback lightbox for in-app WebViews (e.g. WeChat) where OS share API is blocked
+function isMobileOrTablet(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return false;
+  }
+  const hasCoarsePointer =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches;
+  const hasTouchPoints = (navigator.maxTouchPoints ?? 0) > 0;
+  const uaMobile =
+    /Android|iPhone|iPad|iPod|HarmonyOS|Mobile|Tablet/i.test(
+      navigator.userAgent
+    );
+  return hasCoarsePointer || hasTouchPoints || uaMobile;
+}
+
 function showMobileImageLightbox(dataUrl: string, lang: Lang): void {
   const existing = document.getElementById('vs-share-lightbox');
   if (existing) existing.remove();
@@ -365,13 +378,10 @@ export async function shareOrCopyRunCard(
       ? window.location.origin
       : '';
 
-  const isTouchDevice =
-    typeof navigator !== 'undefined' &&
-    (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-      navigator.maxTouchPoints > 1);
+  const mobile = isMobileOrTablet();
 
-  // 1. Mobile native OS share sheet (triggered synchronously within tap gesture)
-  if (isTouchDevice && typeof navigator.share === 'function') {
+  // 1. Mobile / Tablet: always prioritize native OS share sheet
+  if (mobile && typeof navigator.share === 'function') {
     const file = new File([blob], `vector-slash-w${data.wave}.png`, {
       type: 'image/png',
     });
@@ -392,7 +402,6 @@ export async function shareOrCopyRunCard(
         if ((err as Error)?.name === 'AbortError') {
           return 'SHARED';
         }
-        // Retry with file-only payload for Android browsers that reject files + text together
         try {
           await navigator.share({ files: [file] });
           return 'SHARED';
@@ -404,7 +413,7 @@ export async function shareOrCopyRunCard(
       }
     }
 
-    // Tier 1b: Mobile Web Share Level 1 (native share sheet with text + link)
+    // Fallback to native share sheet with text + link
     try {
       await navigator.share({
         title: 'VECTOR SLASH',
@@ -419,14 +428,15 @@ export async function shareOrCopyRunCard(
     }
   }
 
-  // 2. In-app mobile WebViews (e.g. WeChat) where navigator.share is disabled: show long-pressable <img>
-  if (isTouchDevice) {
+  // 2. Touch devices where navigator.share is blocked (e.g. WeChat WebView):
+  // NEVER drop into desktop clipboard; always show long-pressable image modal
+  if (mobile) {
     showMobileImageLightbox(dataUrl, data.lang);
     if (navigator.clipboard?.writeText) {
       try {
         await navigator.clipboard.writeText(summary);
       } catch {
-        // Ignore clipboard restriction in sandboxed WebView
+        // Ignore clipboard restriction
       }
     }
     return 'SHARED';
