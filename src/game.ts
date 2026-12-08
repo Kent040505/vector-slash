@@ -173,6 +173,12 @@ export function xpRequiredForLevel(level: number): number {
   return 55 + n * 30 + Math.floor(Math.pow(n, 1.65) * 8);
 }
 
+export function comboScoreMultiplier(combo: number): number {
+  const c = Math.max(1, combo);
+  if (c <= 250) return c;
+  return 250 + Math.floor(Math.sqrt(c - 250) * 6);
+}
+
 export class VectorSlashGame {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -1759,7 +1765,7 @@ export class VectorSlashGame {
     }
 
     this.audio.playShieldBreak();
-    const hitScore = 250 * Math.max(1, this.combo);
+    const hitScore = 250 * comboScoreMultiplier(this.combo);
     this.score += hitScore;
     this.spawnFloatingText(
       boss.pos,
@@ -1823,7 +1829,7 @@ export class VectorSlashGame {
     const multiBonus =
       this.dashKills >= 2 ? 1 + this.build.multiKillScoreBonus : 1;
     const earned = Math.round(
-      enemy.points * Math.max(1, this.combo) * multiBonus
+      enemy.points * comboScoreMultiplier(this.combo) * multiBonus
     );
     this.score += earned;
     this.focus = Math.min(
