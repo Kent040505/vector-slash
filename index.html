@@ -22,7 +22,7 @@
           </button>
 
           <div class="menu-top-actions">
-            <button id="menu-rank-btn" type="button" class="arcade-chip accent">
+            <button id="menu-rank-btn" type="button" class="arcade-chip">
               RANK
             </button>
             <button id="menu-intel-btn" type="button" class="arcade-chip">
@@ -84,6 +84,13 @@
               <span id="start-btn-text">PLAY</span>
               <span class="play-chevron">///</span>
             </button>
+            <button id="menu-armory-btn" type="button" class="armory-launch-btn">
+            <span class="armory-launch-left">
+              <i id="menu-armory-swatch" class="armory-launch-swatch"></i>
+              <span id="menu-armory-label">ARMORY</span>
+            </span>
+            <span id="menu-armory-badge" class="armory-launch-badge">0/6</span>
+          </button>
           </div>
         </div>
 
@@ -148,9 +155,9 @@
           <button id="mute-btn" type="button" class="hud-btn" title="Toggle Audio [M]">
             SFX: ON
           </button>
-          <button id="seed-mode-btn" type="button" class="hud-btn">
+          <span id="seed-mode-btn" class="hud-mode-tag">
             MODE: STANDARD
-          </button>
+          </span>
           <button id="pause-btn" type="button" class="hud-btn" title="Pause [Esc / P]">
             PAUSE
           </button>
@@ -238,8 +245,10 @@
         <!-- Wave Upgrade Draft Overlay -->
         <section id="draft-overlay" class="modal-overlay hidden">
           <div class="modal-panel wide-panel">
-            <div id="draft-kicker" class="modal-kicker">WAVE CLEARED · SELECT SKILL</div>
+            <div id="draft-kicker" class="modal-kicker">LEVEL UP · SELECT MODULE</div>
             <h2 id="draft-title" class="modal-title">SKILL EVOLUTION</h2>
+            <div id="draft-slot-status" class="draft-slot-status">SLOTS 0 / 4</div>
+            <div id="draft-equipped-row" class="draft-equipped-row"></div>
             <div id="draft-cards" class="draft-grid"></div>
           </div>
         </section>
@@ -398,6 +407,51 @@
         </div>
 
         <button id="close-leaderboard-btn" type="button" class="secondary-btn">
+          CLOSE
+        </button>
+      </div>
+    </section>
+
+    <!-- Armory Modal (Fusions, Trail FX Skins, Modules, Hostiles) -->
+    <section id="armory-overlay" class="modal-overlay hidden">
+      <div class="modal-panel wide-panel">
+        <div class="modal-header-row">
+          <div>
+            <div id="armory-kicker" class="modal-kicker">
+              TACTICAL MATRIX // FUSIONS &amp; TRAIL FX
+            </div>
+            <h2 id="armory-title" class="modal-title">ARMORY</h2>
+          </div>
+          <span id="armory-progress-badge" class="live-pill">0 / 6</span>
+        </div>
+
+        <div id="armory-admin-bar" class="armory-admin-bar hidden">
+          <span class="armory-admin-tag">ADMIN TEST MODE</span>
+          <div class="armory-admin-actions">
+            <button id="admin-unlock-all-btn" type="button" class="hud-btn rank-highlight">
+              UNLOCK ALL
+            </button>
+            <button id="admin-reset-locks-btn" type="button" class="hud-btn">
+              RESET LOCKS
+            </button>
+          </div>
+        </div>
+
+        <div class="tab-strip three-tabs">
+          <button id="armory-tab-fusions" type="button" class="tab-btn active">
+            FUSIONS
+          </button>
+          <button id="armory-tab-modules" type="button" class="tab-btn">
+            MODULES
+          </button>
+          <button id="armory-tab-hostiles" type="button" class="tab-btn">
+            HOSTILES
+          </button>
+        </div>
+
+        <div id="armory-content" class="armory-scroll-wrap"></div>
+
+        <button id="close-armory-btn" type="button" class="secondary-btn">
           CLOSE
         </button>
       </div>

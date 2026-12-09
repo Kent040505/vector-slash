@@ -10,3 +10,20 @@ npm run build // build to check if good
 称号功能，我可以给qiqi元老称号之类的
 
 要看起来拉去后面，然后震动，然后可能好像有些粒子效果飞向后面
+
+
+Act as a Lead Indie Game Designer and Full-Stack Web Game Developer specializing in zero-budget, solo-developed browser games.
+Your goal is to create a comprehensive, professional Game Design Document (GDD) and technical execution plan for an engaging single-player web game that can be built, launched, and hosted with a strict $0 budget.
+Please structure your plan to cover the following core areas:
+
+- Game Concept & Core Loop: Define a focused genre, theme, and an addictive core gameplay loop designed to maximize player engagement while keeping development scope realistic for a solo creator.
+
+- Gameplay Mechanics & Progression: Detail the player controls, rules, win/loss conditions, difficulty curve, and progression or high-score systems.
+
+- Zero-Budget Tech Stack: Recommend a completely free, lightweight web development stack (e.g., vanilla HTML5/CSS3/JavaScript, HTML5 Canvas, or open-source libraries like Phaser or Kaboom.js) that runs smoothly across desktop and mobile browsers.
+
+- Art, UI & Audio Strategy: Outline practical, zero-cost methods for creating or sourcing visuals and audio (e.g., minimalist geometric/procedural art, CSS-driven UI, CC0 public domain asset packs, and free browser-based retro sound generators).
+
+- Phased Development Roadmap: Break the project down into clear, actionable milestones from initial prototype and Minimum Viable Product (MVP) to playtesting, UI polish, and final launch.
+
+- Free Hosting & Distribution: Specify zero-cost platforms for deploying and sharing the live game (such as GitHub Pages, Vercel, Netlify, or itch.io).

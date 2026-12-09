@@ -60,6 +60,20 @@ export interface TranslationPack {
   draftKicker: string;
   draftTitle: string;
   rankLabel: string;
+  slotsLabel: string;
+  slotsFullTag: string;
+  emptySlotLabel: string;
+  fusionSynergyTag: string;
+  fusionUnlockedPopup: (name: string) => string;
+  armoryBtn: string;
+  armoryKicker: string;
+  armoryTitle: string;
+  armoryTabFusions: string;
+  armoryTabModules: string;
+  armoryTabHostiles: string;
+  skinEquippedLabel: string;
+  skinEquipBtn: string;
+  skinLockedLabel: string;
   rarity: Record<'COMMON' | 'RARE' | 'OVERCLOCK', string>;
   newRecordBadge: string;
   gameOverKicker: string;
@@ -153,9 +167,23 @@ export const I18N: Record<Lang, TranslationPack> = {
     pauseMuteOn: 'AUDIO: ON [M]',
     pauseMuteOff: 'AUDIO: MUTED [M]',
     pauseRestartBtn: 'ABORT & RESTART [R]',
-    draftKicker: 'WAVE CLEARED · SELECT SKILL',
+    draftKicker: 'LEVEL UP · SELECT MODULE',
     draftTitle: 'SKILL EVOLUTION',
-    rankLabel: 'RANK',
+    rankLabel: 'LV.',
+    slotsLabel: 'SLOTS',
+    slotsFullTag: 'SLOTS FULL · UPGRADING EQUIPPED',
+    emptySlotLabel: 'OPEN SLOT',
+    fusionSynergyTag: '★ COMPLETES FUSION',
+    fusionUnlockedPopup: (name) => `FUSION & FX UNLOCKED: ${name}`,
+    armoryBtn: 'ARMORY',
+    armoryKicker: 'TACTICAL MATRIX // FUSIONS & TRAIL FX',
+    armoryTitle: 'ARMORY',
+    armoryTabFusions: 'FUSIONS',
+    armoryTabModules: 'MODULES',
+    armoryTabHostiles: 'HOSTILES',
+    skinEquippedLabel: 'EQUIPPED',
+    skinEquipBtn: 'EQUIP FX',
+    skinLockedLabel: 'LOCKED',
     rarity: {
       COMMON: 'CORE',
       RARE: 'TACTICAL',
@@ -272,9 +300,23 @@ export const I18N: Record<Lang, TranslationPack> = {
     pauseMuteOn: '音效：开启 [M]',
     pauseMuteOff: '音效：静音 [M]',
     pauseRestartBtn: '放弃并重新开始 [R]',
-    draftKicker: '波次清空 · 选择核心技能',
+    draftKicker: '升级就绪 · 选择武装模组',
     draftTitle: '技能进化',
     rankLabel: '等级',
+    slotsLabel: '槽位',
+    slotsFullTag: '核心槽位已满 · 仅刷新已装备技能升阶',
+    emptySlotLabel: '空余槽位',
+    fusionSynergyTag: '★ 触发武器融合',
+    fusionUnlockedPopup: (name) => `解锁新融合与拖尾特效：${name}`,
+    armoryBtn: '武装库',
+    armoryKicker: '战术矩阵 // 融合配方与拖尾特效',
+    armoryTitle: '武装库',
+    armoryTabFusions: '融合配方',
+    armoryTabModules: '核心模组',
+    armoryTabHostiles: '敌方图鉴',
+    skinEquippedLabel: '已装备特效',
+    skinEquipBtn: '装备特效',
+    skinLockedLabel: '未解锁',
     rarity: {
       COMMON: '基础强化',
       RARE: '战术武装',

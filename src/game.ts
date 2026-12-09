@@ -29,8 +29,14 @@ import {
 } from './core/shareCard';
 import {
   type PlayerRecords,
+  adminResetUnlocks,
+  adminUnlockAll,
   loadRecords,
+  recordEnemyKill,
+  recordFusionUnlock,
+  recordSingleDashKills,
   saveRunResult,
+  setEquippedSkin,
 } from './core/storage';
 import {
   type EnemyEntity,
@@ -56,10 +62,15 @@ import {
 import { GlowSpriteCache, type SpriteKey } from './render/sprites';
 import { WaveDirector } from './systems/director';
 import {
+  FUSION_RECIPES,
+  MAX_CORE_SLOTS,
   type PlayerBuildStats,
+  SKIN_CATALOG,
+  type SkinId,
   UPGRADE_POOL,
   type UpgradeDef,
   computeBuildStats,
+  getFusionCompletionsForSkill,
   rollUpgradeChoices,
 } from './systems/upgrades';
 
@@ -368,6 +379,29 @@ export class VectorSlashGame {
   private readonly menuRankBtnEl = document.getElementById('menu-rank-btn')!;
   private readonly menuLangBtnEl = document.getElementById('menu-lang-btn')!;
   private readonly menuMuteBtnEl = document.getElementById('menu-mute-btn')!;
+  private readonly menuArmoryBtnEl =
+    document.getElementById('menu-armory-btn')!;
+  private readonly armoryOverlayEl = document.getElementById('armory-overlay')!;
+  private readonly armoryContentEl = document.getElementById('armory-content')!;
+  private readonly armoryProgressBadgeEl = document.getElementById(
+    'armory-progress-badge'
+  )!;
+  private readonly armoryTabFusionsEl =
+    document.getElementById('armory-tab-fusions')!;
+  private readonly armoryTabModulesEl =
+    document.getElementById('armory-tab-modules')!;
+  private readonly armoryTabHostilesEl =
+    document.getElementById('armory-tab-hostiles')!;
+  private armoryTab: 'FUSIONS' | 'MODULES' | 'HOSTILES' = 'FUSIONS';
+  private hasUnseenArmoryUnlock = false;
+  private readonly armoryAdminBarEl =
+    document.getElementById('armory-admin-bar')!;
+  private adminModeEnabled =
+    new URLSearchParams(window.location.search).get('admin') === '1';
+  private readonly draftSlotStatusEl =
+    document.getElementById('draft-slot-status')!;
+  private readonly draftEquippedRowEl =
+    document.getElementById('draft-equipped-row')!;
   private readonly menuIntelBtnEl = document.getElementById('menu-intel-btn')!;
   private readonly menuIntelDrawerEl =
     document.getElementById('menu-intel-drawer')!;
@@ -488,6 +522,63 @@ export class VectorSlashGame {
       this.openLeaderboard();
       window.setTimeout(() => this.callsignInputEl.focus(), 50);
     });
+    this.menuArmoryBtnEl.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playUiClick();
+      this.openArmory();
+    });
+    document
+      .getElementById('close-armory-btn')
+      ?.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.playUiClick();
+        this.armoryOverlayEl.classList.add('hidden');
+      });
+    this.armoryOverlayEl.addEventListener('click', (e) => {
+      if (e.target === this.armoryOverlayEl) {
+        this.armoryOverlayEl.classList.add('hidden');
+      }
+    });
+    this.armoryTabFusionsEl.addEventListener('click', () => {
+      this.armoryTab = 'FUSIONS';
+      this.renderArmoryContent();
+    });
+    this.armoryTabModulesEl.addEventListener('click', () => {
+      this.armoryTab = 'MODULES';
+      this.renderArmoryContent();
+    });
+    this.armoryTabHostilesEl.addEventListener('click', () => {
+      this.armoryTab = 'HOSTILES';
+      this.renderArmoryContent();
+    });
+    document
+      .getElementById('admin-unlock-all-btn')
+      ?.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.playUiClick();
+        this.runAdminUnlockAll();
+      });
+    document
+      .getElementById('admin-reset-locks-btn')
+      ?.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.playUiClick();
+        this.runAdminResetLocks();
+      });
+
+    (
+      window as unknown as {
+        vectorAdmin?: {
+          unlockAll: () => void;
+          resetLocks: () => void;
+          grantUpgrade: (upgradeId: string) => void;
+        };
+      }
+    ).vectorAdmin = {
+      unlockAll: () => this.runAdminUnlockAll(),
+      resetLocks: () => this.runAdminResetLocks(),
+      grantUpgrade: (upgradeId: string) => this.runAdminGrantUpgrade(upgradeId),
+    };
     this.menuRankBtnEl.addEventListener('click', () => {
       this.audio.unlock();
       this.openLeaderboard();
@@ -544,10 +635,6 @@ export class VectorSlashGame {
       this.audio.unlock();
       this.audio.toggleMute();
       this.syncHud();
-    });
-    this.seedModeBtnEl.addEventListener('click', () => {
-      this.audio.unlock();
-      this.toggleSeedMode();
     });
     this.pauseBtnEl.addEventListener('click', () => {
       this.audio.unlock();
@@ -629,6 +716,73 @@ export class VectorSlashGame {
       }
 
       this.audio.unlock();
+      if (e.shiftKey && (e.key === 'A' || e.key === 'a')) {
+        if (
+          this.state === 'TITLE' ||
+          !this.armoryOverlayEl.classList.contains('hidden')
+        ) {
+          e.preventDefault();
+          this.adminModeEnabled = !this.adminModeEnabled;
+          this.armoryAdminBarEl.classList.toggle(
+            'hidden',
+            !this.adminModeEnabled
+          );
+          if (
+            this.adminModeEnabled &&
+            this.armoryOverlayEl.classList.contains('hidden')
+          ) {
+            this.openArmory();
+          }
+          return;
+        }
+      }
+      if (e.shiftKey && (e.key === 'A' || e.key === 'a')) {
+        if (
+          this.state === 'TITLE' ||
+          !this.armoryOverlayEl.classList.contains('hidden')
+        ) {
+          e.preventDefault();
+          this.adminModeEnabled = !this.adminModeEnabled;
+          this.armoryAdminBarEl.classList.toggle(
+            'hidden',
+            !this.adminModeEnabled
+          );
+          if (
+            this.adminModeEnabled &&
+            this.armoryOverlayEl.classList.contains('hidden')
+          ) {
+            this.openArmory();
+          }
+          return;
+        }
+      }
+      if (e.shiftKey && (e.key === 'A' || e.key === 'a')) {
+        if (
+          this.state === 'TITLE' ||
+          !this.armoryOverlayEl.classList.contains('hidden')
+        ) {
+          e.preventDefault();
+          this.adminModeEnabled = !this.adminModeEnabled;
+          this.armoryAdminBarEl.classList.toggle(
+            'hidden',
+            !this.adminModeEnabled
+          );
+          if (
+            this.adminModeEnabled &&
+            this.armoryOverlayEl.classList.contains('hidden')
+          ) {
+            this.openArmory();
+          }
+          return;
+        }
+      }
+      if (!this.armoryOverlayEl.classList.contains('hidden')) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          this.armoryOverlayEl.classList.add('hidden');
+        }
+        return;
+      }
       if (!this.menuIntelDrawerEl.classList.contains('hidden')) {
         if (e.key === 'Escape') {
           e.preventDefault();
@@ -641,6 +795,18 @@ export class VectorSlashGame {
           e.preventDefault();
           this.closeLeaderboard();
         }
+        return;
+      }
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        if (this.state === 'TITLE') {
+          this.toggleSeedMode();
+        }
+        return;
+      }
+      if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+        e.preventDefault();
+        this.togglePause();
         return;
       }
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
@@ -658,11 +824,6 @@ export class VectorSlashGame {
           e.preventDefault();
           this.resetRun(true);
         }
-        return;
-      }
-      if (e.key === 'Tab') {
-        e.preventDefault();
-        this.toggleSeedMode();
         return;
       }
       if (this.state === 'TITLE') {
@@ -789,9 +950,22 @@ export class VectorSlashGame {
     document.getElementById('start-btn-text')!.textContent = isZh
       ? '开始游戏'
       : 'PLAY';
+    const armoryLabelEl = document.getElementById('menu-armory-label');
+    if (armoryLabelEl) {
+      armoryLabelEl.textContent = t.armoryBtn;
+    }
+    this.syncMenuArmoryIndicator();
+    document.getElementById('armory-kicker')!.textContent = t.armoryKicker;
+    document.getElementById('armory-title')!.textContent = t.armoryTitle;
+    this.armoryTabFusionsEl.textContent = t.armoryTabFusions;
+    this.armoryTabModulesEl.textContent = t.armoryTabModules;
+    this.armoryTabHostilesEl.textContent = t.armoryTabHostiles;
     this.menuIntelBtnEl.textContent = isZh ? '玩法说明' : 'HOW TO PLAY';
     this.menuRankBtnEl.textContent = isZh ? '排行榜' : 'RANK';
     this.menuLangBtnEl.textContent = t.langBtn;
+    if (!this.armoryOverlayEl.classList.contains('hidden')) {
+      this.renderArmoryContent();
+    }
     this.pauseMenuBtnEl.textContent = isZh ? '返回主菜单' : 'MAIN MENU';
     this.gameoverMenuBtnEl.textContent = isZh ? '返回主菜单' : 'MAIN MENU';
 
@@ -1009,9 +1183,9 @@ export class VectorSlashGame {
   }
 
   private toggleSeedMode(): void {
-    const stayOnTitle = this.state === 'TITLE';
+    if (this.state !== 'TITLE') return;
     this.isDailyMode = !this.isDailyMode;
-    this.resetRun(!stayOnTitle);
+    this.resetRun(false);
   }
 
   private togglePause(): void {
@@ -1281,38 +1455,298 @@ export class VectorSlashGame {
   }
 
 
+  private getActiveFusions() {
+    return FUSION_RECIPES.filter(
+      (r) =>
+        (this.ownedUpgrades.get(r.components[0]) ?? 0) > 0 &&
+        (this.ownedUpgrades.get(r.components[1]) ?? 0) > 0
+    );
+  }
+
   private syncBuildPills(): void {
-  this.buildPillsEl.innerHTML = '';
-  const fusions: { zh: string; en: string }[] = [];
-  if (this.build.hasArcLanceFusion) {
-    fusions.push({ zh: '融合·电弧光矛', en: 'FUSION: ARC-LANCE' });
-  }
-  if (this.build.hasSingularityRicochetFusion) {
-    fusions.push({ zh: '融合·弹射黑洞', en: 'FUSION: RIFT-BOUNCE' });
-  }
-  if (this.build.hasChronoBladeFusion) {
-    fusions.push({ zh: '融合·时停刃阵', en: 'FUSION: CHRONO-BLADE' });
+    const t = I18N[this.lang];
+    this.buildPillsEl.innerHTML = '';
+
+    const usedSlots = this.ownedUpgrades.size;
+    const counter = document.createElement('span');
+    counter.className = `slot-counter-badge${usedSlots >= MAX_CORE_SLOTS ? ' full' : ''}`;
+    counter.textContent = `${t.slotsLabel} ${usedSlots}/${MAX_CORE_SLOTS}`;
+    this.buildPillsEl.appendChild(counter);
+
+    const activeFusions = this.getActiveFusions();
+    for (const f of activeFusions) {
+      const pill = document.createElement('span');
+      pill.className = 'build-pill fusion-pill';
+      pill.textContent =
+        this.lang === 'zh' ? `★ ${f.nameZh}` : `★ ${f.name}`;
+      this.buildPillsEl.appendChild(pill);
+    }
+
+    const entries = Array.from(this.ownedUpgrades.entries());
+    for (let slotIdx = 0; slotIdx < MAX_CORE_SLOTS; slotIdx++) {
+      const entry = entries[slotIdx];
+      const pill = document.createElement('span');
+      if (!entry) {
+        pill.className = 'build-pill empty-slot';
+        pill.textContent = `[ ${t.emptySlotLabel} ]`;
+      } else {
+        const [id, count] = entry;
+        const def = UPGRADE_POOL.find((u) => u.id === id);
+        const label = def
+          ? this.lang === 'zh'
+            ? def.nameZh
+            : def.name
+          : id;
+        const maxS = def?.maxStacks ?? count;
+        const pips = '▪'.repeat(count) + '▫'.repeat(Math.max(0, maxS - count));
+        pill.className = 'build-pill';
+        pill.innerHTML = `${this.escapeHtml(label)}<span class="rank-pips">${pips}</span>`;
+      }
+      this.buildPillsEl.appendChild(pill);
+    }
   }
 
-  for (const f of fusions) {
-    const pill = document.createElement('span');
-    pill.className = 'build-pill';
-    pill.style.borderColor = '#FFB800';
-    pill.style.color = '#FDE047';
-    pill.textContent = this.lang === 'zh' ? f.zh : f.en;
-    this.buildPillsEl.appendChild(pill);
+  private syncMenuArmoryIndicator(): void {
+    const equippedId = this.records?.equippedSkin ?? 'VECTOR_CYAN';
+    const unlockedCount = this.records?.unlockedFusions.length ?? 0;
+    const skin =
+      SKIN_CATALOG.find((s) => s.id === equippedId) ?? SKIN_CATALOG[0];
+
+    const swatchEl = document.getElementById('menu-armory-swatch');
+    const badgeEl = document.getElementById('menu-armory-badge');
+    if (swatchEl) {
+      swatchEl.style.background = skin.accentColor;
+      swatchEl.style.boxShadow = `0 0 8px ${skin.accentColor}`;
+    }
+    if (badgeEl) {
+      badgeEl.textContent = this.hasUnseenArmoryUnlock
+        ? 'NEW'
+        : `${unlockedCount}/${FUSION_RECIPES.length}`;
+      badgeEl.classList.toggle('is-new', this.hasUnseenArmoryUnlock);
+    }
   }
 
-  for (const [id, count] of this.ownedUpgrades.entries()) {
-    const def = UPGRADE_POOL.find((u) => u.id === id);
-    if (!def) continue;
-    const label = this.lang === 'zh' ? def.nameZh : def.name;
-    const pill = document.createElement('span');
-    pill.className = 'build-pill';
-    pill.textContent = count > 1 ? `${label} x${count}` : label;
-    this.buildPillsEl.appendChild(pill);
+  private runAdminUnlockAll(): void {
+    this.records = adminUnlockAll(this.todayUtc);
+    this.hasUnseenArmoryUnlock = false;
+    this.syncMenuArmoryIndicator();
+    if (!this.armoryOverlayEl.classList.contains('hidden')) {
+      this.renderArmoryContent();
+    }
   }
-}
+
+  private runAdminResetLocks(): void {
+    this.records = adminResetUnlocks(this.todayUtc);
+    this.hasUnseenArmoryUnlock = false;
+    this.syncMenuArmoryIndicator();
+    if (!this.armoryOverlayEl.classList.contains('hidden')) {
+      this.renderArmoryContent();
+    }
+  }
+
+  private runAdminGrantUpgrade(upgradeId: string): void {
+    const def = UPGRADE_POOL.find((u) => u.id === upgradeId);
+    if (!def) return;
+    const prev = this.ownedUpgrades.get(def.id) ?? 0;
+    this.ownedUpgrades.set(def.id, Math.min(def.maxStacks, prev + 1));
+    this.build = computeBuildStats(this.ownedUpgrades);
+    if (def.id === 'AEGIS_REACTOR') {
+      this.armorCharges = Math.min(
+        this.build.maxArmorCharges,
+        this.armorCharges + 1
+      );
+    }
+    this.syncBuildPills();
+  }
+
+  private openArmory(): void {
+    this.records = loadRecords(this.todayUtc);
+    this.hasUnseenArmoryUnlock = false;
+    this.armoryAdminBarEl.classList.toggle('hidden', !this.adminModeEnabled);
+    this.syncMenuArmoryIndicator();
+    this.renderArmoryContent();
+    this.armoryOverlayEl.classList.remove('hidden');
+  }
+
+  private renderArmoryContent(): void {
+    const t = I18N[this.lang];
+    const isZh = this.lang === 'zh';
+
+    this.armoryTabFusionsEl.classList.toggle(
+      'active',
+      this.armoryTab === 'FUSIONS'
+    );
+    this.armoryTabModulesEl.classList.toggle(
+      'active',
+      this.armoryTab === 'MODULES'
+    );
+    this.armoryTabHostilesEl.classList.toggle(
+      'active',
+      this.armoryTab === 'HOSTILES'
+    );
+
+    this.armoryProgressBadgeEl.textContent = `${this.records.unlockedFusions.length} / ${FUSION_RECIPES.length}`;
+
+    if (this.armoryTab === 'FUSIONS') {
+      const fusionCards = FUSION_RECIPES.map((recipe) => {
+        const unlocked = this.records.unlockedFusions.includes(recipe.id);
+        const compA = UPGRADE_POOL.find((u) => u.id === recipe.components[0]);
+        const compB = UPGRADE_POOL.find((u) => u.id === recipe.components[1]);
+        const compALabel = compA ? (isZh ? compA.nameZh : compA.name) : recipe.components[0];
+        const compBLabel = compB ? (isZh ? compB.nameZh : compB.name) : recipe.components[1];
+        const skin = SKIN_CATALOG.find((s) => s.id === recipe.rewardSkinId)!;
+        const skinUnlocked = this.records.unlockedSkins.includes(skin.id);
+        const isEquipped = this.records.equippedSkin === skin.id;
+
+        const title = unlocked
+          ? isZh
+            ? recipe.nameZh
+            : recipe.name
+          : '??? // ENCRYPTED';
+        const desc = unlocked
+          ? isZh
+            ? recipe.descZh
+            : recipe.desc
+          : isZh
+            ? '在单局内同时持有以上两项核心模组即可自动合成并永久解锁该配方与专属拖尾特效。'
+            : 'Equip both core modules in a single run to synthesize and permanently unlock this fusion & trail FX.';
+
+        return `<div class="armory-card ${unlocked ? 'unlocked' : 'locked'}">
+          <div class="armory-card-head">
+            <span class="armory-card-title">${this.escapeHtml(title)}</span>
+            <span class="armory-formula">${this.escapeHtml(compALabel)} + ${this.escapeHtml(compBLabel)}</span>
+          </div>
+          <p class="armory-desc">${this.escapeHtml(desc)}</p>
+          <div class="armory-fx-bar">
+            <span>
+              <i class="skin-swatch" style="background:${skin.accentColor};box-shadow:0 0 8px ${skin.accentColor}"></i>
+              ${isZh ? `奖励拖尾：${skin.nameZh}` : `REWARD FX: ${skin.name}`}
+            </span>
+            ${
+              skinUnlocked
+                ? `<button type="button" class="hud-btn ${isEquipped ? 'rank-highlight' : ''}" data-equip-skin="${skin.id}">
+                    ${isEquipped ? t.skinEquippedLabel : t.skinEquipBtn}
+                  </button>`
+                : `<span style="color:#64748b">${t.skinLockedLabel}</span>`
+            }
+          </div>
+        </div>`;
+      }).join('');
+
+      const defaultSkin = SKIN_CATALOG[0];
+      const isDefaultEquipped = this.records.equippedSkin === 'VECTOR_CYAN';
+      const defaultCard = `<div class="armory-card unlocked">
+        <div class="armory-card-head">
+          <span class="armory-card-title">
+            <i class="skin-swatch" style="background:${defaultSkin.accentColor};box-shadow:0 0 8px ${defaultSkin.accentColor}"></i>
+            ${isZh ? defaultSkin.nameZh : defaultSkin.name}
+          </span>
+          <button type="button" class="hud-btn ${isDefaultEquipped ? 'rank-highlight' : ''}" data-equip-skin="VECTOR_CYAN">
+            ${isDefaultEquipped ? t.skinEquippedLabel : t.skinEquipBtn}
+          </button>
+        </div>
+        <p class="armory-desc">${isZh ? defaultSkin.unlockHintZh : defaultSkin.unlockHint}</p>
+      </div>`;
+
+      this.armoryContentEl.innerHTML = defaultCard + fusionCards;
+      this.armoryContentEl
+        .querySelectorAll<HTMLButtonElement>('[data-equip-skin]')
+        .forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const skinId = btn.dataset.equipSkin as SkinId | undefined;
+            if (!skinId) return;
+            this.audio.unlock();
+            this.audio.playUiClick();
+            this.records = setEquippedSkin(skinId, this.todayUtc);
+            this.syncMenuArmoryIndicator();
+            this.renderArmoryContent();
+          });
+        });
+      return;
+    }
+
+    if (this.armoryTab === 'MODULES') {
+      this.armoryContentEl.innerHTML = UPGRADE_POOL.map((mod) => {
+        const title = isZh ? mod.nameZh : mod.name;
+        const desc = isZh ? mod.descZh : mod.desc;
+        const pairings = FUSION_RECIPES.filter((r) =>
+          r.components.includes(mod.id)
+        )
+          .map((r) => (isZh ? r.nameZh : r.name))
+          .join(' · ');
+
+        return `<div class="armory-card unlocked">
+          <div class="armory-card-head">
+            <span class="armory-card-title">${this.escapeHtml(title)}</span>
+            <span class="armory-formula">${t.rarity[mod.rarity]} · MAX ${mod.maxStacks}</span>
+          </div>
+          <p class="armory-desc">${this.escapeHtml(desc)}</p>
+          <div class="armory-fx-bar">
+            <span style="color:var(--cyan)">${isZh ? `可合成：${pairings}` : `FUSES INTO: ${pairings}`}</span>
+          </div>
+        </div>`;
+      }).join('');
+      return;
+    }
+
+    const hostiles = [
+      {
+        key: 'DRONE',
+        nameEn: 'VECTOR DRONE',
+        nameZh: '矢量追踪体',
+        descEn: 'Standard pursuit unit. Intercept directly or chain multiple drones in a single dash.',
+        descZh: '基础追踪单位，直线逼近玩家。适合作为连击跳板一串多收割。',
+      },
+      {
+        key: 'AEGIS',
+        nameEn: 'AEGIS GUARD',
+        nameZh: '神盾装甲兵',
+        descEn: 'Frontal amber shield deflects dashes. Strike the shield once to shatter it with zero stun, or wall-bank behind.',
+        descZh: '正面金色护盾可格挡斩击。正面劈砍一击震碎护盾且无硬直，也可利用墙壁反弹绕背击杀。',
+      },
+      {
+        key: 'SNIPER',
+        nameEn: 'RAIL SNIPER',
+        nameZh: '激光狙击手',
+        descEn: 'Locks a crimson sightline across the arena before firing. Cut before lock completes.',
+        descZh: '锁定红色激光瞄准线后瞬间狙击，需在激光锁定完成前优先斩杀。',
+      },
+      {
+        key: 'SPLITTER',
+        nameEn: 'MITOSIS SPLITTER',
+        nameZh: '分裂增殖体',
+        descEn: 'Divides into two high-speed mini shards upon destruction. Keep dash momentum to sweep shards.',
+        descZh: '被斩杀后会分裂出两枚高速小碎片，建议保留高连击或利用范围技能清扫。',
+      },
+      {
+        key: 'ANCHOR',
+        nameEn: 'NULL ANCHOR',
+        nameZh: '干扰力场锚点',
+        descEn: 'Projects a jamming field that disables bullet-time slow-mo while you aim inside its perimeter.',
+        descZh: '释放白色干扰力场，身处圈内拉弦瞄准时子弹时间减速效果将完全失效。',
+      },
+      {
+        key: 'BOSS',
+        nameEn: 'WARDEN / OVERLORD CORE',
+        nameZh: '波次首领核心',
+        descEn: 'Spawns every 5 waves with rotating armor plates and phase-2 overdrive.',
+        descZh: '每 5 波降临的巨型首领，拥有旋转装甲板与半血暴走二阶段。',
+      },
+    ];
+
+    this.armoryContentEl.innerHTML = hostiles
+      .map((h) => {
+        const count = this.records.enemyKills[h.key] ?? 0;
+        return `<div class="armory-card unlocked">
+          <div class="armory-card-head">
+            <span class="armory-card-title">${isZh ? h.nameZh : h.nameEn}</span>
+            <span class="armory-formula">${isZh ? `累计击杀：${count}` : `KILLS: ${count}`}</span>
+          </div>
+          <p class="armory-desc">${isZh ? h.descZh : h.descEn}</p>
+        </div>`;
+      })
+      .join('');
+  }
 
   private spawnXpOrbs(origin: Vec2, totalXp: number): void {
     if (totalXp <= 0) return;
@@ -1421,19 +1855,54 @@ export class VectorSlashGame {
 
   private renderDraftCards(): void {
     const t = I18N[this.lang];
+    const isZh = this.lang === 'zh';
     this.draftCardsEl.innerHTML = '';
+
+    const usedSlots = this.ownedUpgrades.size;
+    const isFull = usedSlots >= MAX_CORE_SLOTS;
+    this.draftSlotStatusEl.className = `draft-slot-status${isFull ? ' full' : ''}`;
+    this.draftSlotStatusEl.textContent = isFull
+      ? `${t.slotsLabel} ${usedSlots} / ${MAX_CORE_SLOTS} · ${t.slotsFullTag}`
+      : `${t.slotsLabel} ${usedSlots} / ${MAX_CORE_SLOTS}`;
+
+    this.draftEquippedRowEl.innerHTML = '';
+    const entries = Array.from(this.ownedUpgrades.entries());
+    for (let s = 0; s < MAX_CORE_SLOTS; s++) {
+      const entry = entries[s];
+      const chip = document.createElement('span');
+      if (!entry) {
+        chip.className = 'build-pill empty-slot';
+        chip.textContent = `[ ${t.emptySlotLabel} ]`;
+      } else {
+        const def = UPGRADE_POOL.find((u) => u.id === entry[0]);
+        const label = def ? (isZh ? def.nameZh : def.name) : entry[0];
+        chip.className = 'build-pill';
+        chip.textContent = `${label} Lv.${entry[1]}`;
+      }
+      this.draftEquippedRowEl.appendChild(chip);
+    }
 
     this.currentDraftChoices.forEach((upg, idx) => {
       const ownedCount = this.ownedUpgrades.get(upg.id) ?? 0;
-      const title = this.lang === 'zh' ? upg.nameZh : upg.name;
-      const desc = this.lang === 'zh' ? upg.descZh : upg.desc;
+      const title = isZh ? upg.nameZh : upg.name;
+      const desc = isZh ? upg.descZh : upg.desc;
       const footerText = upg.isRepeatableOverclock
         ? `${t.lvlPrefix} ${this.playerLevel}`
         : `${t.rankLabel} ${ownedCount + 1} / ${upg.maxStacks}`;
 
+      const completedFusions = upg.isRepeatableOverclock
+        ? []
+        : getFusionCompletionsForSkill(upg.id, this.ownedUpgrades);
+      const fusionTagHtml =
+        completedFusions.length > 0
+          ? `<div class="fusion-callout">${t.fusionSynergyTag}: ${completedFusions
+              .map((f) => (isZh ? f.nameZh : f.name))
+              .join(' / ')}</div>`
+          : '';
+
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = `draft-card rarity-${upg.rarity}`;
+      card.className = `draft-card rarity-${upg.rarity}${completedFusions.length > 0 ? ' fusion-ready' : ''}`;
       card.innerHTML = `
         <div>
           <div class="card-top-row">
@@ -1442,6 +1911,7 @@ export class VectorSlashGame {
           </div>
           <div class="card-name">${title}</div>
           <p class="card-desc">${desc}</p>
+          ${fusionTagHtml}
         </div>
         <div class="card-stack">${footerText}</div>
       `;
@@ -1472,6 +1942,27 @@ export class VectorSlashGame {
       const prevStacks = this.ownedUpgrades.get(upg.id) ?? 0;
       this.ownedUpgrades.set(upg.id, prevStacks + 1);
       this.build = computeBuildStats(this.ownedUpgrades);
+
+      for (const fusion of this.getActiveFusions()) {
+        const res = recordFusionUnlock(
+          fusion.id,
+          fusion.rewardSkinId,
+          this.todayUtc
+        );
+        this.records = res.records;
+        if (res.newlyUnlocked) {
+          this.hasUnseenArmoryUnlock = true;
+          this.syncMenuArmoryIndicator();
+          const fName = this.lang === 'zh' ? fusion.nameZh : fusion.name;
+          this.spawnShockwave(this.playerPos, 210, '#FFB800');
+          this.spawnFloatingText(
+            this.playerPos,
+            I18N[this.lang].fusionUnlockedPopup(fName),
+            '#FDE047',
+            22
+          );
+        }
+      }
 
       if (upg.id === 'AEGIS_REACTOR') {
         this.armorCharges = Math.min(
@@ -1552,6 +2043,23 @@ export class VectorSlashGame {
           this.build.shieldNovaRadius,
           '#FFB800'
         );
+        if (this.build.hasSolarFlareFusion) {
+          for (let k = 0; k < 8; k++) {
+            const a = (Math.PI * 2 * k) / 8;
+            this.thermalNodes.push({
+              x: Math.max(
+                this.bounds.minX,
+                Math.min(this.bounds.maxX, this.playerPos.x + Math.cos(a) * 68)
+              ),
+              y: Math.max(
+                this.bounds.minY,
+                Math.min(this.bounds.maxY, this.playerPos.y + Math.sin(a) * 68)
+              ),
+              life: this.build.thermalLife,
+              maxLife: this.build.thermalLife,
+            });
+          }
+        }
         for (const target of this.enemies) {
           if (!target.alive || target.type === 'BOSS') continue;
           if (
@@ -2086,6 +2594,19 @@ export class VectorSlashGame {
     this.combo += this.build.comboPerKill;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
 
+    const enemyKey = ['AEGIS', 'SNIPER', 'SPLITTER', 'ANCHOR', 'BOSS'].includes(
+      enemy.type
+    )
+      ? enemy.type
+      : 'DRONE';
+    recordEnemyKill(enemyKey, this.todayUtc);
+    const dashStatRes = recordSingleDashKills(this.dashKills, this.todayUtc);
+    this.records = dashStatRes.records;
+    if (dashStatRes.unlockedCrimson) {
+      this.hasUnseenArmoryUnlock = true;
+      this.syncMenuArmoryIndicator();
+    }
+
     this.audio.playKill(this.combo, this.dashKills);
     this.spawnXpOrbs(enemy.pos, enemy.xpValue);
 
@@ -2094,7 +2615,7 @@ export class VectorSlashGame {
       this.dashKills === 2 &&
       this.chronoFreezeTimer <= 0
     ) {
-      this.chronoFreezeTimer = 1.4;
+      this.chronoFreezeTimer = this.build.chronoFreezeDuration;
       this.focus = this.build.focusMax;
       this.spawnShockwave(this.playerPos, 240, '#00F0FF');
       this.spawnFloatingText(
@@ -2348,6 +2869,32 @@ if (this.build.orbitalBladeCount > 0) {
       if (v.life <= 0) {
         this.spawnShockwave({ x: v.x, y: v.y }, v.radius * 0.9, '#A855F7');
         this.spawnBurst({ x: v.x, y: v.y }, 'GLOW_PURPLE', 18);
+        if (this.build.hasEventHorizonFusion) {
+          const dirs = [
+            { x: 1, y: 0 },
+            { x: -1, y: 0 },
+            { x: 0, y: 1 },
+            { x: 0, y: -1 },
+          ];
+          for (const d of dirs) {
+            this.railBeams.push({
+              from: { x: v.x, y: v.y },
+              to: {
+                x: Math.max(
+                  this.bounds.minX,
+                  Math.min(this.bounds.maxX, v.x + d.x * 230)
+                ),
+                y: Math.max(
+                  this.bounds.minY,
+                  Math.min(this.bounds.maxY, v.y + d.y * 230)
+                ),
+              },
+              life: 0.4,
+              maxLife: 0.4,
+              arcCooldown: 0.5,
+            });
+          }
+        }
         for (const enemy of this.enemies) {
           if (!enemy.alive) continue;
           if (
@@ -2504,8 +3051,8 @@ if (this.build.orbitalBladeCount > 0) {
           this.thermalNodes.push({
             x: this.playerPos.x,
             y: this.playerPos.y,
-            life: 1.6,
-            maxLife: 1.6,
+            life: this.build.thermalLife,
+            maxLife: this.build.thermalLife,
           });
         }
 
@@ -2533,6 +3080,8 @@ if (this.build.orbitalBladeCount > 0) {
 
           if (this.build.empBounceRadius > 0) {
             this.triggerEmpBounce(sub.endPos, this.build.empBounceRadius);
+          } else if (this.build.hasSolarFlareFusion && this.armorCharges > 0) {
+            this.triggerEmpBounce(sub.endPos, 165);
           }
           if (this.build.hasSingularityRicochetFusion) {
             this.voidVortices.push({
@@ -2670,7 +3219,7 @@ if (this.build.orbitalBladeCount > 0) {
           this.addShake({ x: -slashDir.x, y: -slashDir.y }, 14);
           this.loop.triggerHitStop(0.048);
         } else {
-          const dmg = this.build.hasRailLance ? 2 : 1;
+          const dmg = this.build.railBossDamage;
           this.damageBossCore(enemy, slashDir, dmg);
           if (!enemy.alive && !isPhantom) {
             return false;
@@ -2689,6 +3238,9 @@ if (this.build.orbitalBladeCount > 0) {
       }
 
       this.killEnemy(enemy, slashDir);
+      if (isPhantom && this.build.hasPrismStormFusion) {
+        this.triggerArcLightning(enemy.pos, 1);
+      }
     }
 
     return false;
@@ -3355,22 +3907,54 @@ if (this.build.orbitalBladeCount > 0) {
       ctx.restore();
     }
 
-    // 7. Additive Neon Afterimage Trail & Glow Particles
+    // 7. Additive Neon Afterimage Trail & Glow Particles (Equipped Skin FX)
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const trailScale = (this.build.slashRadius * 1.6) / 30;
-    for (const pt of this.trail) {
-      this.sprites.drawCentered(
-        ctx,
-        'GLOW_CYAN',
-        pt.x,
-        pt.y,
-        0,
-        trailScale,
-        trailScale,
-        pt.alpha * 0.45
-      );
+    const activeSkin = this.records.equippedSkin;
+    for (let idx = 0; idx < this.trail.length; idx++) {
+      const pt = this.trail[idx];
+      if (activeSkin === 'VECTOR_CYAN') {
+        this.sprites.drawCentered(
+          ctx,
+          'GLOW_CYAN',
+          pt.x,
+          pt.y,
+          0,
+          trailScale,
+          trailScale,
+          pt.alpha * 0.45
+        );
+      } else {
+        const fxColor =
+          activeSkin === 'ARC_STORM'
+            ? '#38BDF8'
+            : activeSkin === 'VOID_RIFT'
+              ? '#A855F7'
+              : activeSkin === 'CHRONO_GOLD'
+                ? '#FFB800'
+                : activeSkin === 'CRIMSON_KATANA'
+                  ? '#FF2A54'
+                  : `hsl(${(idx * 28) % 360}, 95%, 62%)`;
+        const radius = this.build.slashRadius * (0.45 + pt.alpha * 0.55);
+        ctx.fillStyle = fxColor;
+        ctx.globalAlpha = pt.alpha * 0.34;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (activeSkin === 'CRIMSON_KATANA' || activeSkin === 'ARC_STORM') {
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 2;
+          ctx.globalAlpha = pt.alpha * 0.65;
+          ctx.beginPath();
+          ctx.moveTo(pt.x - radius * 0.8, pt.y - radius * 0.8);
+          ctx.lineTo(pt.x + radius * 0.8, pt.y + radius * 0.8);
+          ctx.stroke();
+        }
+      }
     }
+    ctx.globalAlpha = 1;
 
     for (const p of this.particles) {
       const ratio = Math.max(0, p.life / p.maxLife);
