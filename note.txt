@@ -27,3 +27,6 @@ Please structure your plan to cover the following core areas:
 - Phased Development Roadmap: Break the project down into clear, actionable milestones from initial prototype and Minimum Viable Product (MVP) to playtesting, UI polish, and final launch.
 
 - Free Hosting & Distribution: Specify zero-cost platforms for deploying and sharing the live game (such as GitHub Pages, Vercel, Netlify, or itch.io).
+
+
+http://localhost:4173/?admin=1

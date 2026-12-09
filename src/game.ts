@@ -88,6 +88,17 @@ interface SlashTrailPoint {
   x: number;
   y: number;
   alpha: number;
+  breakBefore?: boolean;
+}
+
+interface ThrustWaveRing {
+  x: number;
+  y: number;
+  dir: Vec2;
+  tension: number;
+  life: number;
+  maxLife: number;
+  color: string;
 }
 
 interface ThermalNode {
@@ -114,6 +125,8 @@ interface BurstParticle {
   life: number;
   maxLife: number;
   sprite: SpriteKey;
+  streakLen?: number;
+  color?: string;
 }
 
 interface FloatingText {
@@ -271,6 +284,7 @@ export class VectorSlashGame {
   private slingshotDir: Vec2 | null = null;
   private slingshotTension = 0;
   private launchSnapTimer = 0;
+  private thrustPulseRings: ThrustWaveRing[] = [];
 
   // Input buffering
   private queuedHoldAim = false;
@@ -1298,6 +1312,7 @@ export class VectorSlashGame {
     this.chronoFreezeTimer = 0;
     this.slingshotTension = 0;
     this.launchSnapTimer = 0;
+    this.thrustPulseRings = [];
     this.enemies = [];
     this.trail = [];
     this.thermalNodes = [];
@@ -2337,15 +2352,31 @@ export class VectorSlashGame {
 
     const releaseTension = this.slingshotTension;
     this.slingshotTension = 0;
-    this.launchSnapTimer = 0.14;
+    this.launchSnapTimer = 0.18;
 
+    const skinColor = this.getEquippedSkinColor();
     this.dashDir = { ...dir };
     this.facingDir = { ...dir };
     this.dashDistRemaining = this.build.dashMaxDist;
     this.dashKills = 0;
-    this.addShake(dir, 5 + releaseTension * 4);
-    this.spawnShockwave(this.playerPos, 36 + releaseTension * 24, '#00F0FF');
-    this.spawnBurst(this.playerPos, 'GLOW_CYAN', 6 + Math.round(releaseTension * 6));
+
+    this.addShake(dir, 7 + releaseTension * 7);
+    this.spawnShockwave(
+      this.playerPos,
+      85 + releaseTension * 65,
+      releaseTension >= 0.85 ? '#FFB800' : skinColor
+    );
+    this.spawnShockwave(this.playerPos, 46 + releaseTension * 24, '#FFFFFF');
+    this.thrustPulseRings.push({
+      x: this.playerPos.x,
+      y: this.playerPos.y,
+      dir: { ...dir },
+      tension: Math.max(0.35, releaseTension),
+      life: 0.24,
+      maxLife: 0.24,
+      color: releaseTension >= 0.85 ? '#FFB800' : skinColor,
+    });
+    this.spawnLaunchExhaust(this.playerPos, dir, releaseTension, skinColor);
 
     if (this.build.phantomSideAngles.length > 0) {
       const baseAngle = Math.atan2(dir.y, dir.x);
@@ -2379,6 +2410,7 @@ export class VectorSlashGame {
               this.playerPos.y +
               (phantomStep.endPos.y - this.playerPos.y) * ratio,
             alpha: 0.75,
+            breakBefore: s === 0,
           });
         }
       }
@@ -3100,6 +3132,9 @@ if (this.build.orbitalBladeCount > 0) {
       }
 
       if (this.state === 'DASHING' && this.dashDistRemaining <= 0.1) {
+        if (this.trail.length > 0) {
+          this.trail[this.trail.length - 1].breakBefore = true;
+        }
         this.glideVel = {
           x: this.dashDir.x * GLIDE_INITIAL_SPEED,
           y: this.dashDir.y * GLIDE_INITIAL_SPEED,
@@ -3336,6 +3371,13 @@ if (this.build.orbitalBladeCount > 0) {
       }
     }
 
+    for (let i = this.thrustPulseRings.length - 1; i >= 0; i--) {
+      this.thrustPulseRings[i].life -= realDt;
+      if (this.thrustPulseRings[i].life <= 0) {
+        this.thrustPulseRings.splice(i, 1);
+      }
+    }
+
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= realDt;
@@ -3542,6 +3584,39 @@ if (this.build.orbitalBladeCount > 0) {
     this.shakeOffset.x += dir.x * impulse;
     this.shakeOffset.y += dir.y * impulse;
     this.shakeIntensity = Math.min(24, this.shakeIntensity + impulse);
+  }
+
+  private getEquippedSkinColor(): string {
+    const activeSkin = this.records?.equippedSkin ?? 'VECTOR_CYAN';
+    const found = SKIN_CATALOG.find((s) => s.id === activeSkin);
+    return found ? found.accentColor : '#00F0FF';
+  }
+
+  private spawnLaunchExhaust(
+    origin: Vec2,
+    launchDir: Vec2,
+    tension: number,
+    skinColor: string
+  ): void {
+    const backAngle = Math.atan2(-launchDir.y, -launchDir.x);
+    const count = 18 + Math.round(tension * 14);
+    for (let i = 0; i < count; i++) {
+      const spread = (Math.random() - 0.5) * 0.95;
+      const angle = backAngle + spread;
+      const speed = (360 + Math.random() * 580) * (0.75 + tension * 0.55);
+      const maxLife = 0.2 + Math.random() * 0.18;
+      this.particles.push({
+        x: origin.x - launchDir.x * 14 + (Math.random() - 0.5) * 14,
+        y: origin.y - launchDir.y * 14 + (Math.random() - 0.5) * 14,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: maxLife,
+        maxLife,
+        sprite: 'GLOW_CYAN',
+        streakLen: 18 + tension * 22 + Math.random() * 14,
+        color: i % 4 === 0 ? '#FFFFFF' : i % 3 === 0 ? '#FFB800' : skinColor,
+      });
+    }
   }
 
   private spawnBurst(origin: Vec2, sprite: SpriteKey, count: number): void {
@@ -3907,68 +3982,73 @@ if (this.build.orbitalBladeCount > 0) {
       ctx.restore();
     }
 
-    // 7. Additive Neon Afterimage Trail & Glow Particles (Equipped Skin FX)
+    // 7. Continuous Tapered Vector Slash Ribbon & Directional Exhaust Sparks
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const trailScale = (this.build.slashRadius * 1.6) / 30;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     const activeSkin = this.records.equippedSkin;
-    for (let idx = 0; idx < this.trail.length; idx++) {
-      const pt = this.trail[idx];
-      if (activeSkin === 'VECTOR_CYAN') {
-        this.sprites.drawCentered(
-          ctx,
-          'GLOW_CYAN',
-          pt.x,
-          pt.y,
-          0,
-          trailScale,
-          trailScale,
-          pt.alpha * 0.45
-        );
-      } else {
-        const fxColor =
-          activeSkin === 'ARC_STORM'
-            ? '#38BDF8'
-            : activeSkin === 'VOID_RIFT'
-              ? '#A855F7'
-              : activeSkin === 'CHRONO_GOLD'
-                ? '#FFB800'
-                : activeSkin === 'CRIMSON_KATANA'
-                  ? '#FF2A54'
-                  : `hsl(${(idx * 28) % 360}, 95%, 62%)`;
-        const radius = this.build.slashRadius * (0.45 + pt.alpha * 0.55);
-        ctx.fillStyle = fxColor;
-        ctx.globalAlpha = pt.alpha * 0.34;
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
-        ctx.fill();
 
-        if (activeSkin === 'CRIMSON_KATANA' || activeSkin === 'ARC_STORM') {
-          ctx.strokeStyle = '#FFFFFF';
-          ctx.lineWidth = 2;
-          ctx.globalAlpha = pt.alpha * 0.65;
-          ctx.beginPath();
-          ctx.moveTo(pt.x - radius * 0.8, pt.y - radius * 0.8);
-          ctx.lineTo(pt.x + radius * 0.8, pt.y + radius * 0.8);
-          ctx.stroke();
-        }
-      }
+    for (let idx = 1; idx < this.trail.length; idx++) {
+      const prev = this.trail[idx - 1];
+      const curr = this.trail[idx];
+      if (curr.breakBefore) continue;
+
+      const fxColor =
+        activeSkin === 'PRISM_SPECTRUM'
+          ? `hsl(${(idx * 32) % 360}, 95%, 60%)`
+          : this.getEquippedSkinColor();
+      const width = this.build.slashRadius * (0.35 + curr.alpha * 1.15);
+
+      // Outer neon slash glow
+      ctx.strokeStyle = fxColor;
+      ctx.lineWidth = width;
+      ctx.globalAlpha = curr.alpha * 0.42;
+      ctx.beginPath();
+      ctx.moveTo(prev.x, prev.y);
+      ctx.lineTo(curr.x, curr.y);
+      ctx.stroke();
+
+      // Razor-sharp inner white core
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = Math.max(2, width * 0.34);
+      ctx.globalAlpha = curr.alpha * 0.85;
+      ctx.beginPath();
+      ctx.moveTo(prev.x, prev.y);
+      ctx.lineTo(curr.x, curr.y);
+      ctx.stroke();
     }
     ctx.globalAlpha = 1;
 
     for (const p of this.particles) {
       const ratio = Math.max(0, p.life / p.maxLife);
-      this.sprites.drawCentered(
-        ctx,
-        p.sprite,
-        p.x,
-        p.y,
-        0,
-        0.38 * ratio + 0.12,
-        0.38 * ratio + 0.12,
-        ratio
-      );
+      if (p.streakLen && p.color) {
+        const speed = Math.hypot(p.vx, p.vy) || 1;
+        const nx = p.vx / speed;
+        const ny = p.vy / speed;
+        const len = p.streakLen * (0.35 + ratio * 0.65);
+
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 2.5 * ratio + 0.8;
+        ctx.globalAlpha = ratio * 0.9;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - nx * len, p.y - ny * len);
+        ctx.stroke();
+      } else {
+        this.sprites.drawCentered(
+          ctx,
+          p.sprite,
+          p.x,
+          p.y,
+          0,
+          0.38 * ratio + 0.12,
+          0.38 * ratio + 0.12,
+          ratio
+        );
+      }
     }
+    ctx.globalAlpha = 1;
     ctx.restore();
 
     // 8. Player Blade & Rings
@@ -4021,95 +4101,150 @@ if (this.build.orbitalBladeCount > 0) {
       const angle = Math.atan2(this.facingDir.y, this.facingDir.x);
       const isDashing = this.state === 'DASHING';
       const tension = this.state === 'AIMING' ? this.slingshotTension : 0;
+      const nowSec = performance.now() * 0.001;
 
-      // 计算视觉后拉位置（带竞技场墙壁安全钳制，防止贴墙穿模）
-      const minVis = ARENA_MARGIN + 18;
-      const maxVis = LOGICAL_SIZE - ARENA_MARGIN - 18;
-      const pullbackDist =
-        tension > 0 ? 17 * (1 - Math.exp(-2.8 * tension)) : 0;
-      const renderX = Math.max(
-        minVis,
-        Math.min(maxVis, this.playerPos.x - this.facingDir.x * pullbackDist)
-      );
-      const renderY = Math.max(
-        minVis,
-        Math.min(maxVis, this.playerPos.y - this.facingDir.y * pullbackDist)
-      );
-
-      // 拉弓蓄力时绘制双弦能量弹弓锚点与张力线
-      if (tension > 0.02) {
-        const perpX = -this.facingDir.y;
-        const perpY = this.facingDir.x;
-        const anchorSpread = 17;
-        const leftAnchorX = Math.max(
-          minVis,
-          Math.min(maxVis, this.playerPos.x + perpX * anchorSpread)
-        );
-        const leftAnchorY = Math.max(
-          minVis,
-          Math.min(maxVis, this.playerPos.y + perpY * anchorSpread)
-        );
-        const rightAnchorX = Math.max(
-          minVis,
-          Math.min(maxVis, this.playerPos.x - perpX * anchorSpread)
-        );
-        const rightAnchorY = Math.max(
-          minVis,
-          Math.min(maxVis, this.playerPos.y - perpY * anchorSpread)
-        );
-
-        const tailX = renderX - this.facingDir.x * 10;
-        const tailY = renderY - this.facingDir.y * 10;
-        const fullCharge = tension >= 0.94;
-        const bandColor = fullCharge ? '#FFB800' : '#00F0FF';
+      // 8a. 释放瞬间的后向推进器压缩激波弧
+      for (const pulse of this.thrustPulseRings) {
+        const p = 1 - pulse.life / pulse.maxLife;
+        const backAngle = Math.atan2(-pulse.dir.y, -pulse.dir.x);
+        const driftDist = p * (36 + pulse.tension * 28);
+        const arcRadius = 18 + p * (34 + pulse.tension * 22);
 
         ctx.save();
-        ctx.strokeStyle = bandColor;
-        ctx.shadowColor = bandColor;
-        ctx.shadowBlur = fullCharge ? 12 : 6;
-        ctx.lineWidth = 1.6 + tension * 1.4;
-        ctx.globalAlpha = 0.45 + tension * 0.5;
-
-        // 两条弹性能量弦
-        ctx.beginPath();
-        ctx.moveTo(leftAnchorX, leftAnchorY);
-        ctx.lineTo(tailX, tailY);
-        ctx.lineTo(rightAnchorX, rightAnchorY);
-        ctx.stroke();
-
-        // 两侧固定锚点节点
-        ctx.fillStyle = bandColor;
-        ctx.beginPath();
-        ctx.arc(leftAnchorX, leftAnchorY, 2.8, 0, Math.PI * 2);
-        ctx.arc(rightAnchorX, rightAnchorY, 2.8, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 尾部张力蓄力环
+        ctx.strokeStyle = pulse.color;
+        ctx.shadowColor = pulse.color;
+        ctx.shadowBlur = 12;
+        ctx.lineWidth = 3.2 * (1 - p);
+        ctx.globalAlpha = (1 - p) * 0.85;
         ctx.beginPath();
         ctx.arc(
-          renderX,
-          renderY,
-          PLAYER_HURT_RADIUS + 4 + tension * 5,
-          angle + Math.PI * 0.62,
-          angle + Math.PI * 1.38
+          pulse.x - pulse.dir.x * driftDist,
+          pulse.y - pulse.dir.y * driftDist,
+          arcRadius,
+          backAngle - 0.85,
+          backAngle + 0.85
         );
         ctx.stroke();
         ctx.restore();
       }
 
-      // 双向挤压拉伸形变：蓄力向后压紧 -> 释放瞬间过冲拉长 -> 常规冲刺
+      // 8b. 高张力后拉位移 + 满弦高频微颤
+      const minVis = ARENA_MARGIN + 20;
+      const maxVis = LOGICAL_SIZE - ARENA_MARGIN - 20;
+      const pullbackDist =
+        tension > 0 ? 44 * (1 - Math.exp(-2.6 * tension)) : 0;
+
+      const vibAmp = tension > 0.2 ? Math.pow(tension, 1.5) * 4.2 : 0;
+      const perpX = -this.facingDir.y;
+      const perpY = this.facingDir.x;
+      const vibLat = Math.sin(nowSec * 92) * vibAmp;
+      const vibAxial = Math.cos(nowSec * 124) * vibAmp * 0.55;
+
+      const renderX = Math.max(
+        minVis,
+        Math.min(
+          maxVis,
+          this.playerPos.x -
+            this.facingDir.x * (pullbackDist + vibAxial) +
+            perpX * vibLat
+        )
+      );
+      const renderY = Math.max(
+        minVis,
+        Math.min(
+          maxVis,
+          this.playerPos.y -
+            this.facingDir.y * (pullbackDist + vibAxial) +
+            perpY * vibLat
+        )
+      );
+
+      // 8c. 原位幽灵战机轮廓 + 尾部推进器压缩激波弧
+      if (tension > 0.02) {
+        const fullCharge = tension >= 0.92;
+        const chargeColor = fullCharge ? '#FFB800' : this.getEquippedSkinColor();
+        const backAngle = angle + Math.PI;
+
+        ctx.save();
+
+        // 1) 起跳原位幽灵战机残影 (Ghost Origin)
+        ctx.save();
+        ctx.translate(this.playerPos.x, this.playerPos.y);
+        ctx.rotate(angle);
+        ctx.strokeStyle = chargeColor;
+        ctx.lineWidth = 1.6;
+        ctx.globalAlpha = 0.28 + tension * 0.34;
+        ctx.setLineDash([4, 3]);
+        const ghostSize = 18;
+        ctx.beginPath();
+        ctx.moveTo(ghostSize, 0);
+        ctx.lineTo(-ghostSize * 0.78, ghostSize * 0.65);
+        ctx.lineTo(-ghostSize * 0.45, 0);
+        ctx.lineTo(-ghostSize * 0.78, -ghostSize * 0.65);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+
+        // 2) 原位到当前后拉位置的中心轴向张力虚线
+        ctx.strokeStyle = chargeColor;
+        ctx.lineWidth = 1.5;
+        ctx.globalAlpha = 0.35 + tension * 0.45;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(this.playerPos.x, this.playerPos.y);
+        ctx.lineTo(renderX, renderY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 3) 战机尾部 3 道随拉力向喷口压缩的能量激波弧
+        ctx.shadowColor = chargeColor;
+        ctx.shadowBlur = fullCharge ? 14 : 7;
+        for (let ringIdx = 0; ringIdx < 3; ringIdx++) {
+          const wavePhase = ((nowSec * 3.6 + ringIdx * 0.33) % 1);
+          const standOff = (1 - wavePhase) * (14 + tension * 18) + 6;
+          const arcR = (10 + ringIdx * 5) * (0.72 + tension * 0.45);
+          const span = 0.72 - ringIdx * 0.1;
+
+          ctx.strokeStyle = ringIdx === 0 ? '#FFFFFF' : chargeColor;
+          ctx.lineWidth = ringIdx === 0 ? 2.2 : 1.7;
+          ctx.globalAlpha =
+            (0.25 + tension * 0.65) * (0.35 + wavePhase * 0.65);
+          ctx.beginPath();
+          ctx.arc(
+            renderX - this.facingDir.x * standOff,
+            renderY - this.facingDir.y * standOff,
+            arcR,
+            backAngle - span,
+            backAngle + span
+          );
+          ctx.stroke();
+        }
+
+        // 4) 喷口核心蓄能亮点
+        const nozzleX = renderX - this.facingDir.x * 13;
+        const nozzleY = renderY - this.facingDir.y * 13;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.globalAlpha = 0.55 + tension * 0.45;
+        ctx.beginPath();
+        ctx.arc(nozzleX, nozzleY, 2.4 + tension * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // 8d. 蓄力紧绷略微压缩 -> 释放瞬间超音速锐化拉长
       let scaleX = 1;
       let scaleY = 1;
       if (tension > 0) {
-        scaleX = 1 - 0.24 * tension;
-        scaleY = 1 + 0.24 * tension;
+        scaleX = 1 - 0.1 * tension;
+        scaleY = 1 + 0.12 * tension;
       } else if (this.launchSnapTimer > 0) {
-        const snapRatio = this.launchSnapTimer / 0.14;
-        scaleX = 1.45 + 0.34 * snapRatio;
-        scaleY = 0.68 - 0.16 * snapRatio;
+        const snapRatio = this.launchSnapTimer / 0.18;
+        scaleX = 1.65 + 0.35 * snapRatio;
+        scaleY = 0.58 - 0.14 * snapRatio;
       } else if (isDashing) {
-        scaleX = 1.45;
-        scaleY = 0.68;
+        scaleX = 1.48;
+        scaleY = 0.65;
       }
 
       this.sprites.drawCentered(
@@ -4364,8 +4499,6 @@ if (this.build.orbitalBladeCount > 0) {
 
     const ax = this.slingshotAnchor.x;
     const ay = this.slingshotAnchor.y;
-    const cx = this.slingshotCurrent.x;
-    const cy = this.slingshotCurrent.y;
     const armed = this.slingshotPullDist >= SLINGSHOT_DEADZONE_PX;
     const pullPct = Math.max(
       0,
@@ -4375,7 +4508,12 @@ if (this.build.orbitalBladeCount > 0) {
           (SLINGSHOT_MAX_PULL_PX - SLINGSHOT_DEADZONE_PX)
       )
     );
-    const bandColor = pullPct >= 0.94 ? '#FFB800' : armed ? '#38BDF8' : '#00F0FF';
+    const padVib = pullPct > 0.25 ? Math.pow(pullPct, 1.5) * 3.2 : 0;
+    const tSec = performance.now() * 0.001;
+    const cx = this.slingshotCurrent.x + Math.sin(tSec * 92) * padVib;
+    const cy = this.slingshotCurrent.y + Math.cos(tSec * 116) * padVib;
+    const bandColor =
+      pullPct >= 0.92 ? '#FFB800' : armed ? this.getEquippedSkinColor() : '#00F0FF';
 
     sCtx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
     sCtx.lineWidth = 1.5;
@@ -4405,8 +4543,9 @@ if (this.build.orbitalBladeCount > 0) {
       sCtx.stroke();
     }
 
+    const launchDir = this.effectiveAimDir ?? this.slingshotDir;
     sCtx.strokeStyle = bandColor;
-    sCtx.lineWidth = 3;
+    sCtx.lineWidth = 2.5 + pullPct * 1.2;
     sCtx.beginPath();
     sCtx.moveTo(ax, ay);
     sCtx.lineTo(cx, cy);
@@ -4414,10 +4553,8 @@ if (this.build.orbitalBladeCount > 0) {
 
     sCtx.fillStyle = bandColor;
     sCtx.beginPath();
-    sCtx.arc(cx, cy, 7, 0, Math.PI * 2);
+    sCtx.arc(cx, cy, 7 + pullPct * 2, 0, Math.PI * 2);
     sCtx.fill();
-
-    const launchDir = this.effectiveAimDir ?? this.slingshotDir;
     if (armed && launchDir) {
       const arrowLen = Math.min(54, Math.max(32, this.slingshotPullDist * 0.75));
       const tipX = ax + launchDir.x * arrowLen;
