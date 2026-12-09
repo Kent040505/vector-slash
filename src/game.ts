@@ -729,27 +729,31 @@ export class VectorSlashGame {
     this.waveBannerEl.textContent = t.overdriveBanner;
 
     const isZh = this.lang === 'zh';
-    document.getElementById('title-kicker')!.textContent = t.titleKicker;
+    document.getElementById('title-kicker')!.textContent = isZh
+      ? '矢量弹射动作街机'
+      : 'SLINGSHOT VECTOR ACTION';
     document.getElementById('menu-tagline')!.textContent = isZh
-      ? '拉弦进入子弹时间 · 折射贯穿敌群 · 融合高能武器流派'
-      : 'Pull back to bend time. Ricochet through swarms. Fuse lethal synergies.';
+      ? '拉弦减速 · 折射斩击 · 构筑觉醒'
+      : 'PULL BACK · BEND TIME · RICOCHET';
     document.getElementById('mode-std-title')!.textContent = isZh
-      ? '标准协议 // STANDARD'
-      : 'STANDARD PROTOCOL';
-    document.getElementById('mode-std-desc')!.textContent = isZh
-      ? '15 波进阶试炼 + 无尽超载 · 完整技能构筑与融合'
-      : '15 Escalating Waves + Overdrive · Full Roguelite Skill Evolution';
+      ? '标准模式'
+      : 'STANDARD';
     document.getElementById('mode-daily-title')!.textContent = isZh
-      ? '每日种子 // DAILY SEED'
-      : 'DAILY CHALLENGE';
-    document.getElementById('mode-daily-desc')!.textContent = isZh
-      ? '全球统一种子 · 相同刷怪与技能池 · 每日天梯竞速'
-      : 'Fixed Global Seed · Identical Wave & Draft RNG · Daily Ladder';
-    document.getElementById('menu-daily-date')!.textContent = `02 // ${this.todayUtc}`;
-    document.getElementById('title-best-standard-lbl')!.textContent =
-      t.titleBestStandard;
-    document.getElementById('title-best-daily-lbl')!.textContent =
-      t.titleBestDaily;
+      ? '每日挑战'
+      : 'DAILY';
+    document.getElementById('menu-daily-date')!.textContent = this.todayUtc.slice(5);
+    document.getElementById('title-best-standard-lbl')!.textContent = isZh
+      ? '最高'
+      : 'BEST';
+    document.getElementById('title-best-daily-lbl')!.textContent = isZh
+      ? '今日'
+      : 'BEST';
+    document.getElementById('intel-modal-title')!.textContent = isZh
+      ? '玩法说明'
+      : 'HOW TO PLAY';
+    document.getElementById('close-intel-btn')!.textContent = isZh
+      ? '知道了'
+      : 'GOT IT';
     document.getElementById('brief-ctrl-tag')!.textContent =
       t.briefingControlsTag;
     document.getElementById('brief-ctrl-desc')!.innerHTML =
@@ -763,10 +767,10 @@ export class VectorSlashGame {
     document.getElementById('brief-threat-desc')!.innerHTML =
       t.briefingThreatsDesc;
     document.getElementById('start-btn-text')!.textContent = isZh
-      ? '开始出击'
-      : 'LAUNCH OPERATION';
-    this.menuIntelBtnEl.textContent = isZh ? '战斗指南 [?]' : 'TACTICAL INTEL [?]';
-    this.menuRankBtnEl.textContent = t.rankBtn;
+      ? '开始游戏'
+      : 'PLAY';
+    this.menuIntelBtnEl.textContent = isZh ? '玩法说明' : 'HOW TO PLAY';
+    this.menuRankBtnEl.textContent = isZh ? '排行榜' : 'RANK';
     this.menuLangBtnEl.textContent = t.langBtn;
     this.pauseMenuBtnEl.textContent = isZh ? '返回主菜单' : 'MAIN MENU';
     this.gameoverMenuBtnEl.textContent = isZh ? '返回主菜单' : 'MAIN MENU';
@@ -1237,7 +1241,6 @@ export class VectorSlashGame {
 
   private syncSeedButton(): void {
     const t = I18N[this.lang];
-    const isZh = this.lang === 'zh';
     if (this.isDailyMode) {
       this.seedModeBtnEl.textContent = `${t.modeDaily} (${this.todayUtc.slice(5)})`;
       this.seedModeBtnEl.classList.add('daily-active');
@@ -1247,16 +1250,6 @@ export class VectorSlashGame {
     }
     this.modeCardStandardEl.classList.toggle('active', !this.isDailyMode);
     this.modeCardDailyEl.classList.toggle('active', this.isDailyMode);
-    document.getElementById('mode-std-badge')!.textContent = !this.isDailyMode
-      ? isZh
-        ? '已选模式'
-        : 'SELECTED'
-      : 'STANDARD';
-    document.getElementById('mode-daily-badge')!.textContent = this.isDailyMode
-      ? isZh
-        ? '已选模式'
-        : 'SELECTED'
-      : 'SEEDED';
   }
 
   private startFromTitle(): void {

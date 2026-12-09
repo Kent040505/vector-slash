@@ -9,34 +9,118 @@
     <title>VECTOR SLASH</title>
   </head>
   <body>
-    <!-- Full-Screen Dynamic Main Menu -->
+    <!-- Full-Screen Arcade Main Menu -->
     <section id="main-menu" class="main-menu">
       <canvas id="menu-bg-canvas"></canvas>
       <div class="menu-vignette" aria-hidden="true"></div>
 
       <div class="menu-shell">
-        <!-- Top System Utility Bar -->
+        <!-- Minimal Top Bar -->
         <header class="menu-topbar">
-          <div class="menu-sys-badge">
-            <span class="live-dot"></span>
-            <span id="menu-sys-text">VECTOR ENGINE // LIVE SIMULATION</span>
-          </div>
+          <button id="menu-callsign-btn" type="button" class="arcade-chip">
+            PILOT // GUEST
+          </button>
 
           <div class="menu-top-actions">
-            <button id="menu-callsign-btn" type="button" class="hud-btn">
-              PILOT: GUEST
-            </button>
-            <button id="menu-rank-btn" type="button" class="hud-btn rank-highlight">
+            <button id="menu-rank-btn" type="button" class="arcade-chip accent">
               RANK
             </button>
-            <button id="menu-lang-btn" type="button" class="hud-btn">
-              EN / 中文
+            <button id="menu-intel-btn" type="button" class="arcade-chip">
+              HOW TO PLAY
             </button>
-            <button id="menu-mute-btn" type="button" class="hud-btn">
+            <button id="menu-lang-btn" type="button" class="arcade-chip">
+              中文 / EN
+            </button>
+            <button id="menu-mute-btn" type="button" class="arcade-chip">
               SFX: ON
             </button>
           </div>
         </header>
+
+        <!-- Clean Left-Aligned Arcade Title & Direct Controls -->
+        <div class="menu-hero">
+          <div id="title-kicker" class="menu-kicker">
+            SLINGSHOT VECTOR ACTION
+          </div>
+
+          <h1 class="menu-title">
+            <span class="title-solid">VECTOR</span>
+            <span class="title-outline">SLASH</span>
+          </h1>
+
+          <!-- Crisp Mode Switcher (No SaaS Cards) -->
+          <div class="arcade-mode-row" role="radiogroup" aria-label="Game Mode">
+            <button
+              id="mode-card-standard"
+              type="button"
+              class="arcade-mode-tab active"
+            >
+              <span class="tab-cursor">▶</span>
+              <span id="mode-std-title">STANDARD</span>
+              <span class="tab-best">
+                <small id="title-best-standard-lbl">BEST</small>
+                <strong id="title-best-standard">0</strong>
+              </span>
+            </button>
+
+            <button
+              id="mode-card-daily"
+              type="button"
+              class="arcade-mode-tab"
+            >
+              <span class="tab-cursor">▶</span>
+              <span id="mode-daily-title">DAILY</span>
+              <span id="menu-daily-date" class="tab-date">12-09</span>
+              <span class="tab-best">
+                <small id="title-best-daily-lbl">BEST</small>
+                <strong id="title-best-daily" class="accent-amber">0</strong>
+              </span>
+            </button>
+          </div>
+
+          <!-- Sharp Chamfered Play Button -->
+          <div class="menu-cta-row">
+            <button id="start-btn" type="button" class="arcade-play-btn">
+              <span id="start-btn-text">PLAY</span>
+              <span class="play-chevron">///</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Subtle Arcade Footer Strip -->
+        <footer class="menu-foot">
+          <span id="menu-tagline">PULL BACK · BEND TIME · RICOCHET</span>
+          <span>v1.0</span>
+        </footer>
+      </div>
+
+      <!-- On-Demand How-To-Play Modal (Hidden by Default) -->
+      <div id="menu-intel-drawer" class="modal-overlay hidden">
+        <div class="modal-panel compact-panel">
+          <div class="modal-kicker">FIELD MANUAL</div>
+          <h2 id="intel-modal-title" class="modal-title">HOW TO PLAY</h2>
+
+          <div class="briefing-grid" style="margin-top: 12px;">
+            <div class="briefing-item">
+              <span id="brief-ctrl-tag" class="briefing-tag cyan">SLINGSHOT CONTROLS</span>
+              <p id="brief-ctrl-desc"><strong>Pull back</strong> inside the bottom pad to enter bullet-time &amp; aim opposite. <strong>Release</strong> to launch.</p>
+            </div>
+            <div class="briefing-item">
+              <span id="brief-aegis-tag" class="briefing-tag amber">AEGIS SHIELD</span>
+              <p id="brief-aegis-desc">Frontal slashes <strong>shatter</strong> amber shields in 1 hit with zero stun; wall-bank behind to finish.</p>
+            </div>
+            <div class="briefing-item">
+              <span id="brief-threat-tag" class="briefing-tag purple">THREATS</span>
+              <p id="brief-threat-desc"><strong>Sniper</strong> locks lasers. <strong>Splitter</strong> divides on death. <strong>Anchor</strong> jams slow-mo inside its ring.</p>
+            </div>
+          </div>
+
+          <button id="close-intel-btn" type="button" class="secondary-btn">
+            GOT IT
+          </button>
+        </div>
+      </div>
+    </section>
 
         <!-- Center Hero & Mode Selector -->
         <div class="menu-hero">

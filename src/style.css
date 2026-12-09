@@ -1121,14 +1121,13 @@ body {
 }
 
 /* =========================================================
-   FULL-SCREEN DYNAMIC MAIN MENU
+   ARCADE VECTOR MAIN MENU (SHARP GEOMETRY, ZERO SAAS CARDS)
    ========================================================= */
 .main-menu {
   position: fixed;
   inset: 0;
   z-index: 40;
-  overflow-y: auto;
-  touch-action: pan-y;
+  overflow: hidden;
   background: #05070c;
 }
 
@@ -1148,21 +1147,20 @@ body {
   pointer-events: none;
   z-index: 1;
   background:
-    radial-gradient(circle at 75% 42%, rgba(0, 240, 255, 0.05) 0%, rgba(5, 7, 12, 0.78) 65%, rgba(4, 6, 10, 0.94) 100%),
-    linear-gradient(90deg, rgba(5, 7, 12, 0.88) 0%, rgba(5, 7, 12, 0.42) 58%, rgba(5, 7, 12, 0.25) 100%);
+    radial-gradient(circle at 72% 50%, rgba(0, 240, 255, 0.04) 0%, rgba(5, 7, 12, 0.55) 68%, rgba(4, 6, 10, 0.88) 100%),
+    linear-gradient(90deg, rgba(5, 7, 12, 0.86) 0%, rgba(5, 7, 12, 0.35) 52%, rgba(5, 7, 12, 0.1) 100%);
 }
 
 .menu-shell {
   position: relative;
   z-index: 2;
-  width: min(100%, 960px);
-  min-height: 100dvh;
+  width: min(100%, 1080px);
+  height: 100dvh;
   margin: 0 auto;
-  padding: clamp(14px, 3vw, 32px);
+  padding: clamp(16px, 3.5vw, 38px);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 20px;
 }
 
 .menu-topbar {
@@ -1170,287 +1168,214 @@ body {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
-}
-
-.menu-sys-badge {
-  display: inline-flex;
-  align-items: center;
   gap: 8px;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  color: var(--text-muted);
-  background: rgba(10, 15, 25, 0.72);
-  border: 1px solid #1e293b;
-  padding: 5px 10px;
-  border-radius: 4px;
-  backdrop-filter: blur(8px);
 }
 
 .menu-top-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
+}
+
+.arcade-chip {
+  background: rgba(8, 12, 20, 0.72);
+  color: #cbd5e1;
+  border: 1px solid rgba(51, 65, 85, 0.85);
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  transition: border-color 0.14s, color 0.14s, background 0.14s;
+}
+
+.arcade-chip:hover {
+  border-color: var(--cyan);
+  color: #ffffff;
+  background: rgba(0, 240, 255, 0.12);
+}
+
+.arcade-chip.accent {
+  border-color: rgba(0, 240, 255, 0.55);
+  color: var(--cyan);
 }
 
 .menu-hero {
-  max-width: 620px;
+  max-width: 520px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin: auto 0;
+  align-items: flex-start;
+  gap: 16px;
 }
 
 .menu-kicker {
   font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.22em;
+  font-weight: 800;
+  letter-spacing: 0.28em;
   color: var(--cyan);
+  opacity: 0.9;
 }
 
 .menu-title {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 14px;
-  font-size: clamp(42px, 8vw, 76px);
+  flex-direction: column;
+  font-size: clamp(54px, 9.5vw, 96px);
   font-weight: 950;
-  line-height: 0.95;
-  letter-spacing: 0.04em;
+  line-height: 0.88;
+  letter-spacing: 0.03em;
 }
 
 .title-solid {
   color: #ffffff;
-  text-shadow: 0 0 28px rgba(0, 240, 255, 0.35);
 }
 
 .title-outline {
-  color: var(--cyan);
-  text-shadow: -3px 0 rgba(255, 42, 84, 0.55), 0 0 24px rgba(0, 240, 255, 0.45);
+  color: transparent;
+  -webkit-text-stroke: 2px var(--cyan);
+  text-shadow: 0 0 28px rgba(0, 240, 255, 0.35);
 }
 
-.menu-tagline {
-  font-size: 13px;
-  line-height: 1.5;
-  color: #cbd5e1;
-  max-width: 500px;
-}
-
-/* Mode Selector Cards */
-.mode-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+/* Crisp Arcade Mode Tabs (Zero Card Boxes) */
+.arcade-mode-row {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 380px);
+  gap: 6px;
   margin-top: 6px;
 }
 
-.mode-card {
-  position: relative;
+.arcade-mode-tab {
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 8px;
-  text-align: left;
-  background: rgba(11, 16, 27, 0.82);
-  border: 1px solid #263449;
-  border-left: 3px solid #334155;
-  border-radius: 6px;
-  padding: 14px;
-  color: var(--text-main);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  background: rgba(8, 12, 20, 0.55);
+  border: none;
+  border-left: 2px solid #263449;
+  color: var(--text-muted);
   font: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
   cursor: pointer;
-  backdrop-filter: blur(10px);
-  transition: transform 0.12s, border-color 0.16s, background 0.16s, box-shadow 0.16s;
+  text-align: left;
+  transition: all 0.14s ease-out;
 }
 
-.mode-card:hover {
-  border-color: #475569;
-  background: rgba(16, 24, 40, 0.9);
-  transform: translateY(-2px);
+.arcade-mode-tab .tab-cursor {
+  font-size: 10px;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: all 0.14s ease-out;
 }
 
-.mode-card.active {
-  border-color: var(--cyan);
-  border-left-color: var(--cyan);
-  background: linear-gradient(135deg, rgba(0, 240, 255, 0.12) 0%, rgba(11, 16, 27, 0.92) 70%);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 0 20px rgba(0, 240, 255, 0.14);
+.arcade-mode-tab:hover {
+  color: #ffffff;
+  background: rgba(15, 23, 38, 0.75);
+}
+
+.arcade-mode-tab.active {
+  color: #ffffff;
+  border-left: 3px solid var(--cyan);
+  background: linear-gradient(90deg, rgba(0, 240, 255, 0.16) 0%, rgba(8, 12, 20, 0.4) 100%);
+}
+
+.arcade-mode-tab.active .tab-cursor {
+  opacity: 1;
+  transform: translateX(0);
+  color: var(--cyan);
 }
 
 #mode-card-daily.active {
-  border-color: var(--amber);
   border-left-color: var(--amber);
-  background: linear-gradient(135deg, rgba(255, 184, 0, 0.13) 0%, rgba(11, 16, 27, 0.92) 70%);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 0 20px rgba(255, 184, 0, 0.15);
+  background: linear-gradient(90deg, rgba(255, 184, 0, 0.16) 0%, rgba(8, 12, 20, 0.4) 100%);
 }
 
-.mode-card-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px;
+#mode-card-daily.active .tab-cursor {
+  color: var(--amber);
 }
 
-.mode-code {
+.tab-date {
   font-size: 10px;
   font-weight: 800;
-  letter-spacing: 0.12em;
-  color: var(--cyan);
-}
-
-.mode-code.amber {
   color: var(--amber);
+  opacity: 0.85;
 }
 
-.mode-active-tag {
-  font-size: 9px;
-  font-weight: 900;
-  letter-spacing: 0.1em;
-  padding: 2px 6px;
-  border-radius: 3px;
-  background: rgba(148, 163, 184, 0.14);
-  color: var(--text-muted);
-}
-
-.mode-card.active .mode-active-tag {
-  background: rgba(0, 240, 255, 0.2);
-  color: var(--cyan);
-}
-
-#mode-card-daily.active .mode-active-tag {
-  background: rgba(255, 184, 0, 0.22);
-  color: var(--amber);
-}
-
-.mode-card-title {
-  font-size: 15px;
-  font-weight: 900;
-  letter-spacing: 0.05em;
-}
-
-.mode-card-desc {
-  font-size: 11px;
-  line-height: 1.45;
-  color: var(--text-muted);
-}
-
-.mode-card-foot {
-  display: flex;
-  justify-content: space-between;
+.tab-best {
+  margin-left: auto;
+  display: inline-flex;
   align-items: baseline;
-  border-top: 1px solid rgba(30, 41, 59, 0.85);
-  padding-top: 8px;
-  margin-top: 2px;
-  font-size: 10px;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tab-best small {
+  font-size: 9px;
   font-weight: 700;
   color: var(--text-muted);
 }
 
-.mode-card-foot strong {
-  font-size: 16px;
+.tab-best strong {
+  font-size: 14px;
   font-weight: 900;
-  color: var(--text-main);
-  font-variant-numeric: tabular-nums;
+  color: #f8fafc;
 }
 
-/* Primary Launch CTA Row */
+/* Sharp Chamfered Arcade Start Button */
 .menu-cta-row {
-  display: flex;
-  align-items: stretch;
-  gap: 10px;
+  width: min(100%, 380px);
   margin-top: 4px;
 }
 
-.launch-btn {
-  flex: 1;
+.arcade-play-btn {
+  width: 100%;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 15px 20px;
-  background: linear-gradient(90deg, #00f0ff 0%, #38bdf8 100%);
+  padding: 15px 22px;
+  background: var(--cyan);
   color: #031018;
   border: none;
-  border-radius: 6px;
   font: inherit;
-  font-size: 14px;
-  font-weight: 900;
-  letter-spacing: 0.12em;
+  font-size: 15px;
+  font-weight: 950;
+  letter-spacing: 0.18em;
   cursor: pointer;
-  box-shadow: 0 8px 26px rgba(0, 240, 255, 0.34);
-  transition: transform 0.1s, box-shadow 0.15s, filter 0.15s;
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+  box-shadow: 0 0 28px rgba(0, 240, 255, 0.35);
+  transition: transform 0.1s, background 0.15s, box-shadow 0.15s;
 }
 
-.launch-btn:hover {
-  filter: brightness(1.08);
-  box-shadow: 0 10px 32px rgba(0, 240, 255, 0.5);
+.arcade-play-btn:hover {
+  background: #67f7ff;
+  box-shadow: 0 0 36px rgba(0, 240, 255, 0.55);
 }
 
-.launch-btn:active {
+.arcade-play-btn:active {
   transform: scale(0.98);
 }
 
-.launch-arrow {
-  font-size: 13px;
+.play-chevron {
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  opacity: 0.75;
 }
 
-.intel-toggle-btn {
-  padding: 0 16px;
-  background: rgba(13, 20, 34, 0.85);
-  color: var(--text-main);
-  border: 1px solid #2b3b55;
-  border-radius: 6px;
-  font: inherit;
-  font-size: 11px;
+.menu-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
   font-weight: 800;
-  letter-spacing: 0.08em;
-  cursor: pointer;
-  backdrop-filter: blur(8px);
-  transition: border-color 0.15s, color 0.15s;
+  letter-spacing: 0.2em;
+  color: rgba(148, 163, 184, 0.55);
 }
 
-.intel-toggle-btn:hover {
-  border-color: var(--cyan);
-  color: var(--cyan);
-}
-
-/* Bottom Tactical Intel Grid */
-.menu-intel-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
-
-.intel-cell {
-  background: rgba(9, 13, 22, 0.78);
-  border: 1px solid #1e293b;
-  border-radius: 6px;
-  padding: 10px 12px;
-  font-size: 11px;
-  line-height: 1.45;
-  color: #cbd5e1;
-  backdrop-filter: blur(8px);
-}
-
-/* Keep Game Over actions balanced with Main Menu button */
 .gameover-actions #restart-btn {
   grid-column: auto;
-}
-
-@media (max-width: 680px) {
-  .mode-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .menu-cta-row {
-    flex-direction: column;
-  }
-
-  .intel-toggle-btn {
-    padding: 11px 14px;
-  }
-
-  .menu-intel-grid {
-    grid-template-columns: 1fr;
-  }
 }
