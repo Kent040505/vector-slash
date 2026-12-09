@@ -93,6 +93,13 @@ export async function fetchTopScores(
 export async function submitRunScore(
   payload: SubmitScorePayload
 ): Promise<{ ok: boolean; error?: string }> {
+  if (
+    window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1'
+  ) {
+    return { ok: true };
+  }
+
   const cleanName = sanitizeCallsign(payload.player_name);
   if (!cleanName) {
     return { ok: false, error: 'Missing callsign' };
