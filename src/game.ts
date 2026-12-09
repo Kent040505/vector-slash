@@ -505,7 +505,20 @@ export class VectorSlashGame {
     this.menuIntelBtnEl.addEventListener('click', () => {
       this.audio.unlock();
       this.audio.playUiClick();
-      this.menuIntelDrawerEl.classList.toggle('hidden');
+      this.menuIntelDrawerEl.classList.remove('hidden');
+    });
+    const closeIntelModal = (): void => {
+      this.audio.unlock();
+      this.audio.playUiClick();
+      this.menuIntelDrawerEl.classList.add('hidden');
+    };
+    document
+      .getElementById('close-intel-btn')
+      ?.addEventListener('click', closeIntelModal);
+    this.menuIntelDrawerEl.addEventListener('click', (e) => {
+      if (e.target === this.menuIntelDrawerEl) {
+        closeIntelModal();
+      }
     });
     this.pauseMenuBtnEl.addEventListener('click', () => {
       this.audio.unlock();
@@ -616,6 +629,13 @@ export class VectorSlashGame {
       }
 
       this.audio.unlock();
+      if (!this.menuIntelDrawerEl.classList.contains('hidden')) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          this.menuIntelDrawerEl.classList.add('hidden');
+        }
+        return;
+      }
       if (!this.leaderboardOverlayEl.classList.contains('hidden')) {
         if (e.key === 'Escape') {
           e.preventDefault();
